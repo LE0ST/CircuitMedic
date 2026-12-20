@@ -1,0 +1,990 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CircuitMedic",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog": {
+      "get": {
+        "operationId": "catalog",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "post": {
+        "operationId": "createSession",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "get": {
+        "operationId": "getSession",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/sessions/{id}/measurements": {
+      "post": {
+        "operationId": "measure",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasurementRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/sessions/{id}/decision": {
+      "post": {
+        "operationId": "decide",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/benchmark": {
+      "get": {
+        "operationId": "benchmark",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HypothesisId": {
+        "type": "string",
+        "enum": [
+          "H0",
+          "H1",
+          "H2",
+          "H3",
+          "H4"
+        ]
+      },
+      "MeasurementId": {
+        "type": "string",
+        "enum": [
+          "M01",
+          "M02",
+          "M03",
+          "M04",
+          "M05",
+          "M06"
+        ]
+      },
+      "NodeId": {
+        "type": "string",
+        "enum": [
+          "VOUT",
+          "A"
+        ]
+      },
+      "CircuitNodeId": {
+        "type": "string",
+        "enum": [
+          "VIN",
+          "A",
+          "B",
+          "VOUT",
+          "GND"
+        ]
+      },
+      "SessionMode": {
+        "type": "string",
+        "enum": [
+          "guided",
+          "practice"
+        ]
+      },
+      "SessionStatus": {
+        "type": "string",
+        "enum": [
+          "collecting",
+          "ambiguous",
+          "ready",
+          "insufficient_evidence",
+          "diagnosed",
+          "abstained"
+        ]
+      },
+      "HealthResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "SESSION_NOT_FOUND",
+              "REVISION_CONFLICT",
+              "MEASUREMENT_ALREADY_USED",
+              "SESSION_FINISHED",
+              "INSUFFICIENT_BUDGET",
+              "MEASUREMENT_NOT_AVAILABLE",
+              "INVALID_REQUEST",
+              "BENCHMARK_UNAVAILABLE"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Component": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "from_node",
+          "to_node",
+          "nominal_value",
+          "unit"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "R1",
+              "R2",
+              "C1",
+              "C2"
+            ]
+          },
+          "from_node": {
+            "$ref": "#/components/schemas/CircuitNodeId"
+          },
+          "to_node": {
+            "$ref": "#/components/schemas/CircuitNodeId"
+          },
+          "nominal_value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "ohm",
+              "F"
+            ]
+          }
+        }
+      },
+      "Hypothesis": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/HypothesisId"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "MeasurementDefinition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "node",
+          "frequency_hz",
+          "cost"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MeasurementId"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeId"
+          },
+          "frequency_hz": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "circuit_name",
+          "components",
+          "hypotheses",
+          "measurements",
+          "input_voltage_rms_v",
+          "natural_frequency_hz",
+          "cutoff_frequency_hz",
+          "quality_factor",
+          "budget_initial",
+          "noise_sigma_v",
+          "diagnosis_threshold"
+        ],
+        "properties": {
+          "circuit_name": {
+            "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "hypotheses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            }
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeasurementDefinition"
+            }
+          },
+          "input_voltage_rms_v": {
+            "type": "number"
+          },
+          "natural_frequency_hz": {
+            "type": "number"
+          },
+          "cutoff_frequency_hz": {
+            "type": "number"
+          },
+          "quality_factor": {
+            "type": "number"
+          },
+          "budget_initial": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noise_sigma_v": {
+            "type": "number"
+          },
+          "diagnosis_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "const": 0.95
+          }
+        }
+      },
+      "CreateSessionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SessionMode"
+          }
+        }
+      },
+      "MeasurementRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "measurement_id",
+          "expected_revision"
+        ],
+        "properties": {
+          "measurement_id": {
+            "$ref": "#/components/schemas/MeasurementId"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "MeasurementRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "measurement_id",
+          "node",
+          "frequency_hz",
+          "cost",
+          "value_v"
+        ],
+        "properties": {
+          "step": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "measurement_id": {
+            "$ref": "#/components/schemas/MeasurementId"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeId"
+          },
+          "frequency_hz": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "value_v": {
+            "type": "number"
+          }
+        }
+      },
+      "Recommendation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "measurement_id",
+          "expected_information_bits",
+          "cost",
+          "information_per_cost",
+          "reason_code"
+        ],
+        "properties": {
+          "measurement_id": {
+            "$ref": "#/components/schemas/MeasurementId"
+          },
+          "expected_information_bits": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "information_per_cost": {
+            "type": "number"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "MAX_INFORMATION_PER_COST",
+              "RESOLVE_R1_R2",
+              "RESOLVE_H0_H2"
+            ]
+          }
+        }
+      },
+      "TutorMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason_code",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "reason_code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Outcome": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "true_hypothesis_id",
+          "selected_hypothesis_id",
+          "is_correct",
+          "evidence_sufficient",
+          "explanation"
+        ],
+        "properties": {
+          "true_hypothesis_id": {
+            "$ref": "#/components/schemas/HypothesisId"
+          },
+          "selected_hypothesis_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HypothesisId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_sufficient": {
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      },
+      "SessionState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_id",
+          "revision",
+          "mode",
+          "status",
+          "budget_initial",
+          "budget_remaining",
+          "posterior",
+          "entropy_bits",
+          "history",
+          "available_measurements",
+          "recommendation",
+          "ambiguity_groups",
+          "tutor",
+          "outcome"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SessionMode"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "budget_initial": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "budget_remaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "posterior": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "H0",
+              "H1",
+              "H2",
+              "H3",
+              "H4"
+            ],
+            "properties": {
+              "H0": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "H1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "H2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "H3": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "H4": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          },
+          "entropy_bits": {
+            "type": "number"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeasurementRecord"
+            }
+          },
+          "available_measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeasurementId"
+            }
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ambiguity_groups": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/HypothesisId"
+              }
+            }
+          },
+          "tutor": {
+            "$ref": "#/components/schemas/TutorMessage"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PolicyMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy",
+          "accuracy",
+          "selective_accuracy",
+          "coverage",
+          "error_rate",
+          "confident_error_rate",
+          "abstention_rate",
+          "ambiguity_rate",
+          "mean_cost",
+          "mean_measurements",
+          "brier_score",
+          "latency_p50_ms",
+          "latency_p95_ms"
+        ],
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "random",
+              "fixed",
+              "eig",
+              "eig_cost"
+            ]
+          },
+          "accuracy": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "selective_accuracy": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "error_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "confident_error_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "abstention_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "ambiguity_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "mean_cost": {
+            "type": "number"
+          },
+          "mean_measurements": {
+            "type": "number"
+          },
+          "brier_score": {
+            "type": "number"
+          },
+          "latency_p50_ms": {
+            "type": "number"
+          },
+          "latency_p95_ms": {
+            "type": "number"
+          }
+        }
+      },
+      "BenchmarkResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "protocol_version",
+          "scenario",
+          "episodes",
+          "policies"
+        ],
+        "properties": {
+          "protocol_version": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "episodes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyMetrics"
+            }
+          }
+        }
+      },
+      "DecisionRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "hypothesis_id",
+              "expected_revision"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "diagnose"
+                ]
+              },
+              "hypothesis_id": {
+                "$ref": "#/components/schemas/HypothesisId"
+              },
+              "expected_revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "expected_revision"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "abstain"
+                ]
+              },
+              "expected_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hypothesis_id": {
+                "type": "null"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

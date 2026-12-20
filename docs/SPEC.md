@@ -1,0 +1,4 @@
+# P0 • CircuitMedic
+English guided R1/R2 lesson (equal priors) and five-state free practice (uniform). H0 healthy, H1–4 double R1,R2,C1,C2 respectively. Input 1 V RMS. Guided starts with M02 as a teaching prompt, not an optimal recommendation. Then optional M01 or M03 and M05 to discriminate. Permit early manual diagnosis or abstention. Show truth only on termination. Practice allows all affordable unused measurements.
+Display schematic, history, signed noisy voltage estimates, budget, posterior, entropy, recommendation and evidence-based template tutor. Warn on negative estimates without clipping. Distinguish nominal ambiguity from insufficient evidence. No OOD claim.
+Accept keyboard flow, non-color cues, browser checks at 1366x768, 1920x1080 and mobile, no console errors. Targets CPU p95 recommendation <100 ms, API <250 ms and benchmark <10 min. No assumed performance.

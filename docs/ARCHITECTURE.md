@@ -1,0 +1,4 @@
+# Local single-process app
+Python 3.12 + uv, NumPy/SciPy, FastAPI/Pydantic, React/TypeScript/Vite/SVG. In-memory sessions. Simulator alone knows truth. Observations feed nominal Bayes → policy → deterministic tutor. Independent offline nodal generator. No DB, GPU or external runtime service.
+Frozen wire contract in contracts/openapi.json. Render VIN, A, B, VOUT, GND with display labels Vin, A, B, Vout, GND. Only A and VOUT measurable. Components use ohm and F. Catalog diagnosis_threshold is visual guidance. Server status authoritative. On 409 refetch. Revision starts at zero, atomically increments per accepted mutation. Terminal states immutable. Reset via POST. Never expose seed, hidden values or unused readings. Benchmark 503 until measured.
+Active status precedence ready, insufficient_evidence, ambiguous after measurement, collecting. Recommendation nullable. Negative value_v is a signed noisy estimate. No rounding before display.
