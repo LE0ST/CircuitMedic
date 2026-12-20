@@ -1,7 +1,9 @@
 """Freeze A protocol constants. Do not retune these values after observing results."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
+from contextvars import ContextVar
 
 PROTOCOL_VERSION = "1.1"
 ROOT_SEED = 20261220
@@ -19,6 +21,12 @@ HYPOTHESIS_IDS = ("H0", "H1", "H2", "H3", "H4")
 ACTION_IDS = ("M01", "M02", "M03", "M04", "M05", "M06")
 FIXED_SEQUENCE = ("M02", "M05", "M01", "M04", "M03", "M06")
 STAGE_ALLOWED_PARTITIONS = frozenset({0})  # development only until Freeze B
+CALIBRATION_PARTITION = 1
+FINAL_PARTITIONS = frozenset({2, 3, 4, 5})
+SENSITIVITY_SIGMAS_V = (0.005, 0.015)
+SENSITIVITY_INTERNAL_COSTS = (1, 3)
+DEFAULT_INTERNAL_COST = 2
+_OPEN_PARTITIONS = ContextVar("open_partitions", default=STAGE_ALLOWED_PARTITIONS)
 
 
 @dataclass(frozen=True)
@@ -48,8 +56,12 @@ def partition_by_name(name: str) -> Partition:
     raise ValueError(f"Unknown partition: {name}")
 
 
+def open_partition_indices() -> frozenset[int]:
+    return _OPEN_PARTITIONS.get()
+
+
 def require_stage_partition(partition: Partition) -> None:
-    if partition.index not in STAGE_ALLOWED_PARTITIONS or partition != PARTITIONS[partition.index]:
+    if partition.index not in open_partition_indices() or partition != PARTITIONS[partition.index]:
         raise PermissionError(
             f"Partition '{partition.name}' is closed until Freeze B and Leonardo authorization"
         )
@@ -59,3 +71,23 @@ def checked_partition(index: int) -> Partition:
     partition = PARTITIONS[index]
     require_stage_partition(partition)
     return partition
+
+
+@contextmanager
+def _scope(extra):
+    """A runner cannot inherit another runner's grant or open both stages."""
+    if open_partition_indices() != STAGE_ALLOWED_PARTITIONS:
+        raise PermissionError("Experimental authorizations cannot be nested")
+    token = _OPEN_PARTITIONS.set(STAGE_ALLOWED_PARTITIONS.union(extra))
+    try:
+        yield
+    finally:
+        _OPEN_PARTITIONS.reset(token)
+
+
+def authorize_calibration():
+    return _scope({CALIBRATION_PARTITION})
+
+
+def authorize_final():
+    return _scope(FINAL_PARTITIONS)
