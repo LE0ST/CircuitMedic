@@ -8,7 +8,7 @@ import numpy as np
 
 from circuitmedic.engine import ACTIONS, IDS, choose, evaluate, posterior, prior
 from experiments.benchmarks.generator import Episode
-from experiments.benchmarks.protocol import BUDGET, POLICIES, checked_partition
+from experiments.benchmarks.protocol import BUDGET, DEFAULT_INTERNAL_COST, POLICIES, checked_partition
 from experiments.benchmarks.seeds import STREAM_RANDOM, rng_for
 
 
@@ -34,10 +34,17 @@ def _terminal_hypothesis(stop: str, belief: np.ndarray) -> str | None:
     return IDS[int(np.argmax(belief))]
 
 
-def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTrace:
+def run_policy(
+    episode: Episode,
+    policy: str,
+    warmup: bool = False,
+    internal_cost: int = DEFAULT_INTERNAL_COST,
+) -> PolicyTrace:
     checked_partition(episode.partition_index)
     if policy not in POLICIES:
         raise ValueError(f"Unknown policy: {policy}")
+    if internal_cost <= 0:
+        raise ValueError("Internal cost must be positive")
     rng = (
         rng_for(episode.partition_index, episode.episode_index, STREAM_RANDOM)
         if policy == "random"
@@ -53,7 +60,7 @@ def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTra
     while True:
         started = perf_counter()
         belief = posterior(prior(), history) if history else prior()
-        state = evaluate(belief, used, budget=BUDGET, internal_cost=2)
+        state = evaluate(belief, used, budget=BUDGET, internal_cost=internal_cost)
         stop_latencies.append((perf_counter() - started) * 1000.0)
         if state.stop:
             break
@@ -67,7 +74,7 @@ def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTra
         observed.append(reading)
         history.append((action, reading))
     if warmup:
-        return run_policy(episode, policy, warmup=False)
+        return run_policy(episode, policy, warmup=False, internal_cost=internal_cost)
     return PolicyTrace(
         partition_index=episode.partition_index,
         episode_index=episode.episode_index,
@@ -78,14 +85,14 @@ def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTra
         observed=tuple(observed),
         posterior=tuple(float(x) for x in belief),
         groups=state.groups,
-        cost=int(sum(ACTIONS[index].cost for index in used)),
+        cost=int(sum(state.costs[index] for index in used)),
         stop_latencies_ms=tuple(stop_latencies),
         select_latencies_ms=tuple(select_latencies),
     )
 
 
-def run_episode(episode: Episode) -> dict[str, PolicyTrace]:
-    return {policy: run_policy(episode, policy) for policy in POLICIES}
+def run_episode(episode: Episode, internal_cost: int = DEFAULT_INTERNAL_COST) -> dict[str, PolicyTrace]:
+    return {policy: run_policy(episode, policy, internal_cost=internal_cost) for policy in POLICIES}
 
 
 def warmup_controller(episode: Episode, repeats: int = 8) -> None:
