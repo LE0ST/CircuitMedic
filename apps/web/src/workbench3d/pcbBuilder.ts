@@ -333,7 +333,9 @@ export function buildSallenKeyPcb(): PcbHandle {
   });
   boardGeo.rotateX(Math.PI / 2);
   const board = new THREE.Mesh(boardGeo, [solderMaskMat, fiberglassEdgeMat]);
-  board.position.y = PCB_TOP_Y;
+  // ExtrudeGeometry bevelThickness (0.015) rises above position.y, so offset down
+  // to make the true solder-mask top surface exactly PCB_TOP_Y (0.24).
+  board.position.y = PCB_TOP_Y - 0.015;
   board.castShadow = true;
   board.receiveShadow = true;
   group.add(board);
@@ -363,7 +365,7 @@ export function buildSallenKeyPcb(): PcbHandle {
     new THREE.MeshBasicMaterial({ map: silkTex, transparent: true, depthWrite: false }),
   );
   silk.rotation.x = -Math.PI / 2;
-  silk.position.y = PCB_TOP_Y + 0.004;
+  silk.position.y = PCB_TOP_Y + 0.016;
   group.add(silk);
 
   // Exact Sallen-Key gold copper traces:
@@ -522,8 +524,8 @@ export function buildSallenKeyPcb(): PcbHandle {
     // Ambiguity highlights (strictly from server ambiguity_groups)
     for (const partId of params.ambiguousParts) {
       const m = partMeshes[partId].halo.material as THREE.MeshBasicMaterial;
-      m.color.setHex(0xd97706);
-      m.opacity = 0.38 + 0.25 * Math.sin(params.pulsePhase * 3.2);
+      m.color.setHex(0xf59e0b);
+      m.opacity = 0.62 + 0.26 * Math.sin(params.pulsePhase * 3.2);
     }
 
     // Revealed fault highlight ONLY after outcome !== null

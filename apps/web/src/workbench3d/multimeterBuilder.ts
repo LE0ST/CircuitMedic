@@ -22,8 +22,8 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
   const interactables: THREE.Object3D[] = [];
 
   // Realistic matte cream / charcoal Braun-Fluke materials
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeae5da, roughness: 0.56, metalness: 0.04 });
-  const sideMat = new THREE.MeshStandardMaterial({ color: 0xc8c2b4, roughness: 0.65, metalness: 0.05 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2dccf, roughness: 0.54, metalness: 0.04 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0xbfb8a8, roughness: 0.65, metalness: 0.05 });
   const bezelMat = new THREE.MeshStandardMaterial({ color: 0x262b2a, roughness: 0.42, metalness: 0.1 });
   const ledMat = new THREE.MeshStandardMaterial({
     color: 0x3b4942,
@@ -56,8 +56,8 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
   faceGroup.add(led);
 
   // Recessed dark LCD bezel + dynamic CanvasTexture screen
-  const lcdBezel = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 0.96), bezelMat);
-  lcdBezel.position.set(0, 0.265, -0.78);
+  const lcdBezel = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 0.88), bezelMat);
+  lcdBezel.position.set(0, 0.265, -0.88);
   faceGroup.add(lcdBezel);
 
   const initialLcd: DmmLcdParams = {
@@ -72,37 +72,37 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
   };
   const { canvas: lcdCanvas, texture: lcdTex } = createDmmLcdTexture(initialLcd);
   const lcdScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.9, 0.78),
+    new THREE.PlaneGeometry(1.9, 0.72),
     new THREE.MeshBasicMaterial({ map: lcdTex }),
   );
   lcdScreen.rotation.x = -Math.PI / 2;
-  lcdScreen.position.set(0, 0.298, -0.78);
+  lcdScreen.position.set(0, 0.298, -0.88);
   faceGroup.add(lcdScreen);
 
   // Functional Rotary Selector Dial (turns from OFF to V~ AC when powered!)
   const dialRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.52, 0.54, 0.04, 32),
+    new THREE.CylinderGeometry(0.45, 0.47, 0.04, 32),
     new THREE.MeshStandardMaterial({ color: 0x3b403e, roughness: 0.55 }),
   );
-  dialRing.position.set(0, 0.28, 0.34);
+  dialRing.position.set(0, 0.28, 0.46);
   faceGroup.add(dialRing);
 
   const dialKnob = new THREE.Group();
-  dialKnob.position.set(0, 0.3, 0.34);
-  const knobBody = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.14, 32), bezelMat);
+  dialKnob.position.set(0, 0.3, 0.46);
+  const knobBody = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.4, 0.14, 32), bezelMat);
   knobBody.castShadow = true;
   const knobPointer = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.18, 0.62),
+    new THREE.BoxGeometry(0.1, 0.18, 0.54),
     new THREE.MeshStandardMaterial({ color: 0xd9d4c9, roughness: 0.4 }),
   );
-  knobPointer.position.set(0, 0.03, -0.06);
+  knobPointer.position.set(0, 0.03, -0.05);
   const knobStripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.19, 0.22),
+    new THREE.BoxGeometry(0.045, 0.19, 0.2),
     new THREE.MeshStandardMaterial({ color: 0xc8432b, roughness: 0.35 }),
   );
-  knobStripe.position.set(0, 0.032, -0.24);
+  knobStripe.position.set(0, 0.032, -0.2);
   const dialHit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.52, 0.52, 0.28, 16),
+    new THREE.CylinderGeometry(0.45, 0.45, 0.28, 16),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
   dialHit.position.y = 0.08;
@@ -116,10 +116,10 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
   const freqs = [500, 1591.549431, 5000];
   freqs.forEach((f, idx) => {
     const key = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.09, 0.28),
+      new THREE.BoxGeometry(0.56, 0.09, 0.24),
       new THREE.MeshStandardMaterial({ color: keyColors[idx], roughness: 0.45 }),
     );
-    key.position.set(-0.66 + idx * 0.66, 0.295, -0.14);
+    key.position.set(-0.66 + idx * 0.66, 0.295, -0.2);
     key.castShadow = true;
     key.userData = { dmmAction: 'freq', freqHz: f };
     faceGroup.add(key);
@@ -148,8 +148,8 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
   // Interactive Red Test Probe (origin at exact sharp stainless needle tip!)
   const probeGroup = new THREE.Group();
   const probeInner = new THREE.Group();
-  // Tilt back-right slightly so needle contacts brass turret clearly without hiding silkscreen
-  probeInner.rotation.set(0.24, 0, -0.44);
+  // Tilt gently so needle contacts brass turret clearly without blocking silkscreen or DMM LCD
+  probeInner.rotation.set(0.26, 0, -0.34);
   probeGroup.add(probeInner);
 
   const tipMat = new THREE.MeshStandardMaterial({ color: 0xd9dfdd, roughness: 0.16, metalness: 0.94 });

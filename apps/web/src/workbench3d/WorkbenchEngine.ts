@@ -29,16 +29,16 @@ export interface WorkbenchEngineCallbacks {
 }
 
 const CAMERA_WELCOME = {
-  pos: new THREE.Vector3(1.15, 5.15, 7.65),
-  target: new THREE.Vector3(0.45, 0.28, 0.08),
+  pos: new THREE.Vector3(0.42, 6.2, 10.6),
+  target: new THREE.Vector3(0.2, 0.22, -0.58),
 };
 
 const CAMERA_ACTIVE = {
-  pos: new THREE.Vector3(0.28, 6.25, 5.55),
-  target: new THREE.Vector3(0.35, 0.24, 0.12),
+  pos: new THREE.Vector3(0.32, 8.9, 8.75),
+  target: new THREE.Vector3(0.32, 0.2, 0.35),
 };
 
-const PROBE_REST_POS = new THREE.Vector3(1.9, 0.09, 1.48);
+const PROBE_REST_POS = new THREE.Vector3(0.6, 0.09, 2.38);
 
 export function isWebGLAvailable(): boolean {
   try {
@@ -112,7 +112,7 @@ export class WorkbenchEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';

@@ -216,12 +216,12 @@ export function paintDmmLcd(canvas: HTMLCanvasElement, params: DmmLcdParams): vo
   const h = canvas.height;
 
   if (!params.powered) {
-    ctx.fillStyle = '#6f796e';
+    ctx.fillStyle = '#8b9689';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(30, 42, 32, 0.35)';
-    ctx.font = 'bold 24px ui-monospace, Consolas, monospace';
+    ctx.fillStyle = 'rgba(20, 30, 22, 0.72)';
+    ctx.font = 'bold 36px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('STANDBY · OFF', w / 2, h / 2 + 6);
+    ctx.fillText('STANDBY · OFF', w / 2, h / 2 + 12);
     return;
   }
 
@@ -254,7 +254,7 @@ export function paintDmmLcd(canvas: HTMLCanvasElement, params: DmmLcdParams): vo
   if (params.isMeasuring) {
     ctx.fillText('MEAS…', 22, 134);
   } else if (params.valueV === null) {
-    ctx.fillText('---.-- V', 22, 134);
+    ctx.fillText('--- V', 22, 134);
   } else {
     const sign = params.valueV < 0 ? '-' : '';
     ctx.fillText(`${sign}${Math.abs(params.valueV).toFixed(4)} V`, 22, 134);
