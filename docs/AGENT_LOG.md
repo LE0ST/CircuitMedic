@@ -5,6 +5,7 @@ M0 contract tests/test_contract.py passed (1). Freeze A established. Worktrees C
 M1/M2 local core 2026-12-20 PET. src/circuitmedic/{physics,engine}.py and tests/test_{physics,engine}.py. Local KCL check on 200 frequencies per state passed. Equal-capacitor exact cancellation fixed 1.42e-14 posterior drift. External Grok PHY-09 review pending.
 35 tests passed with warnings as errors. GH32 vs GH64 max absolute difference 3.142e-5 bits across uniform, guided and 10 pairs at 9 weights (.001,.01,.1,.3,.5,.7,.9,.99,.999). Local warm controller + eig_cost p95 3.67 ms across 276 calls, exploratory only. No final benchmark. No frontend dependency.
 2026-12-20 PET M1 CLOSED. Integrated e4dc5dd with 0bc10bf. Retained both log histories. Local default src in phy09_crosscheck.py, mandatory import in test_nodal_physics.py. uv run --locked pytest -v -W error -rA: 53 passed, zero skipped. Independent PHY-09 worst 7.779302e-16 (H1, 200 points per state), limit 1e-9. No blockers.
+2026-12-20 PET M3 branch feat/lab-api from ddd51b4. apps/api/main.py, src/circuitmedic/lab.py, tests/test_api.py and tests/test_wire.py. 70 passed with pytest -q -W error. Single-process per-session locks, public snapshots, nominal guided lesson and ±5% practice, signed estimates. Benchmark 503 by design. No M4 evaluation.
 ## Antigravity
 Pending handoff.
 
