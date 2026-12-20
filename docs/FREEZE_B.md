@@ -1,37 +1,42 @@
-# Freeze B preparation • protocol v1.1
+# Freeze B • CircuitMedic v1.1 • 2026-12-20 PET
 
-Status: **NOT CLOSED**. Calibration, primary, shift and reserved sensitivity runs remain blocked.
-Development results are debugging and implementation-check evidence only.
+**HOLD.** Technical GO to request calibration only. No execution permission granted. Leonardo must approve calibration separately and later sign off Freeze B and authorize final evaluation. MITNC-1.0 applies.
 
-## Recorded candidate
+## Calibration candidate
 
-| Item | Value |
+- Local integration merge 86711c463eff95ac1e0e503fcbc6fa72831bbcab, tree 092297f1aca1edce78022c52351b7293b52a0b6e.
+- Parents fed52d92d017dd8847e72107f527cd2612a146dc ea761bc96003b2cce3fe8aba79a3aa3d0273b72e. Includes Grok review b5353fc, reconciliation e0ec720, runners ea761bc, license 471bedc and agent instructions fed52d9. Documentation-only follow-up does not change the candidate.
+- Windows-11-10.0.26100-SP0, AMD64, Intel Core i5-4210U @ 1.70 GHz, Python 3.12.14, uv 0.12.10, Node 24.20.0, npm 12.2.3. numpy 2.5.5, scipy 1.18.1, fastapi 0.168.3, pydantic 2.14.4, uvicorn 0.58.0, pytest 9.2.0, httpx 0.29.0.
+- SHA-256 of 35 sorted tracked paths under src, experiments, tests, apps/api, contracts plus pyproject.toml and uv.lock: e7e19be9d9b8c70f562736c44d18ffed9ca29ce811bda4816fdb6e7b3027169c. Hash the concatenated UTF-8 lines of lowercase file SHA-256, two spaces, repository-relative slash path and LF.
+- Local ignored export includes variable timing fields. Its hash identifies this run only.
+
+| File | SHA-256 |
 |---|---|
-| Branch | `research/independent-validation` |
-| Integration base merged | `4670457` / candidate `b48e900` |
-| Preserved Grok review | `b5353fc` |
-| Protocol | Freeze A v1.1, unchanged |
-| Sample counts frozen | development 500, calibration 1000, primary 2500, tolerance 1000, noise 1000, combined 1000 |
-| Executed in this stage | development and development-only sensitivity checks |
+| LICENSE | d6d1dd3ed2f6aee6c897cf18c8e606b7b4daf1ed658be645c2952897203fde41 |
+| docs/EXPERIMENTS.md | 29e9a99453592f511a84901bd83451f601b3637c834c4a70e89d5e22206273fd |
+| contracts/openapi.json | 9e1f1824c14772c01dba0d53f8ec79f1bdb095b8649685480141ac87a7b70a5b |
+| uv.lock | 7c7a3e76644a54c93593a2af55220eb6abf18d2c252e1385b96906d7d9e945d1 |
+| apps/web/package-lock.json | 85cc737ac8e30cbaad9161a2828e33bbd0097f3963289938bc40bdff6a78845b |
+| AGENTS.md | 9368dbb93412a2adff2697eb0bc3f14053329d415cc62255989f81533aa302a3 |
+| experiments/benchmarks/protocol.py | 429716a691b9e121630c7f4bec096254d91028dff66d5320a95baea46d0ea2ca |
+| experiments/benchmarks/run_calibration.py | 40a679ffb83925c3e562623fd91986ae6176266f32eaa64f1d6dbdfd5114f439 |
+| experiments/benchmarks/run_final.py | 05be116a3ea651883bafb6cd45ae38472181c4c882f647fb4accb2f143c0182f |
+| experiments/results/development_sensitivity.json | 72a9cdd06c44f20b48832a5286f2ed1f10e618b7d76e5306c7e2954d5eaa024c |
 
-## Implemented, still sealed
+## Protocol and controls
 
-| Deliverable | Mechanism |
-|---|---|
-| Noise sensitivity 5 mV and 15 mV | Reuse offsets, components and standardized noise; rescale readings only |
-| Cost sensitivity 1 and 3 | Same episodes; output cost stays 1; internal cost changes |
-| Stress partitions | tolerance ±10%, noise 30 mV, combined; opened only by the final runner |
-| Calibration runner | `run_calibration --authorize-calibration`; opens partition 1 only |
-| Final runner | `run_final --authorize-final`; opens partitions 2–5 and primary-based sensitivities |
-| Default seal | Only development partition 0 is open |
+Freeze A unchanged. Development 0 (500); calibration 1 (1000); primary 2 (2500); tolerance 3, noise 4, combined 5 (1000 each). Uniform H0–H4 by index modulo five. Root 20261220 and streams 0–3. Threshold 0.95, nominal inference sigma 10 mV, budget 6, costs 1/2, same four policies, common stopping, 2000 paired resamples and 95% percentile intervals. See EXPERIMENTS.md.
+Only partition 0 is open by default. Calibration adds 1, final adds 2–5. Exact CLI switches --authorize-calibration and --authorize-final are separate procedural controls, not identity verification. No abbreviated flags, nested grants or process-wide sharing. Scope resets on exception. Reserved transforms restricted to primary. Tests use metadata and sentinels that fail before any reserved draw.
+After explicit calibration approval, verify this exact revision in an isolated checkout and locked environment. Inspect only the 1000 calibration cases at ±5% and 10 mV. Record accuracy, coverage, abstention, confident errors, Brier score, per-hypothesis evidence, commit and output hash. No tuning or sample replacement. Keep final data sealed pending independent authorization.
 
-Inference sigma remains `0.010 V` under every transform. Threshold remains `0.95`.
+## Historical deviations
 
-## Development-only implementation check
+Earlier e576b69 test accessed calibration (1,0). Subsequent historical tests drew seeds only for 1–5. Grok review b5353fc found no policy evaluation or decision impact. Leonardo acknowledged this history. Keep all cases and disclose the access. No reserved observations generated during this integration.
+Grok used 200 development bootstrap draws. Integrated default restored to 2000 per protocol. A separate 200-draw comparison on the same development traces matched all five Grok bootstrap objects exactly. Timing excluded from equality checks.
 
-`uv run --locked pytest`: 92 passed. Tests of the calibration and final gates do not generate reserved episodes.
+## Integrated evidence
 
-Development sensitivity replay, 500 shared development cases:
+97 pytest passes including mandatory PHY-09, 12 Vitest passes, typecheck and production build passed. Only 500 development episodes generated for the replay. Five scenarios share the same cases. Checked every component, offset, clean magnitude, normal draw and reconstructed reading. Cost variants reuse the original episode objects. All four policies matched Grok on every non-timing metric in every scenario. No final claim.
 
 | Scenario | EIG/Cost accuracy | EIG/Cost mean cost |
 |---|---:|---:|
@@ -42,14 +47,3 @@ Development sensitivity replay, 500 shared development cases:
 | internal cost 3 | 1.000 | 2.202 |
 
 These figures are implementation checks, not confirmatory claims.
-
-## Remaining requirements before calibration authorization
-
-1. Leonardo explicitly authorizes a calibration-only check.
-2. Calibration is run with `--authorize-calibration` and inspected without changing `0.95` unless a documented revision is approved.
-3. Sensitivity implementation and scoped gates are reviewed on this revision.
-4. Sample counts, hashes, hardware and deviations are pinned.
-5. Leonardo explicitly closes Freeze B.
-6. Final evaluation, including reserved sensitivities and stress partitions, requires a later independent authorization.
-
-No reserved episode was generated in this completion step. No seed, policy or acceptance criterion was changed.
