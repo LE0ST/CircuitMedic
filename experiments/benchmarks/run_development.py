@@ -17,7 +17,7 @@ from experiments.benchmarks.export import write_results
 from experiments.benchmarks.generator import generate_partition
 from experiments.benchmarks.metrics import summarize_all
 from experiments.benchmarks.protocol import (
-    BOOTSTRAP_RESAMPLES,
+    BOOTSTRAP_RESAMPLES, INFERENCE_SIGMA_V,
     POLICIES,
     partition_by_name,
     require_stage_partition,
@@ -29,6 +29,7 @@ def _git_commit() -> str:
     completed = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         check=True,
+        cwd=ROOT,
         capture_output=True,
         text=True,
     )
@@ -64,7 +65,7 @@ def run_development(bootstrap_resamples: int = BOOTSTRAP_RESAMPLES) -> dict:
         "episodes": partition.episodes,
         "tolerance": partition.tolerance,
         "generation_sigma_v": partition.sigma_v,
-        "inference_sigma_v": 0.010,
+        "inference_sigma_v": INFERENCE_SIGMA_V,
         "commit": _git_commit(),
         "timing_s": {
             "generation": generation_s,

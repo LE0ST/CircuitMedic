@@ -5,7 +5,7 @@ import numpy as np
 
 from experiments.benchmarks.generator import Episode
 from experiments.benchmarks.metrics import episode_outcome
-from experiments.benchmarks.protocol import BOOTSTRAP_RESAMPLES, POLICIES, require_open_partition_index
+from experiments.benchmarks.protocol import BOOTSTRAP_RESAMPLES, POLICIES, checked_partition
 from experiments.benchmarks.runner import PolicyTrace
 from experiments.benchmarks.seeds import STREAM_BOOTSTRAP, rng_for
 
@@ -30,17 +30,16 @@ def paired_bootstrap(
     partition_index: int,
     resamples: int = BOOTSTRAP_RESAMPLES,
 ) -> dict:
-    require_open_partition_index(partition_index)
+    checked_partition(partition_index)
     n = len(episodes)
-    if n == 0 or any(len(traces_by_policy[policy]) != n for policy in POLICIES):
-        raise ValueError("Paired bootstrap requires one trace per policy and episode")
-    for index, episode in enumerate(episodes):
-        if episode.partition_index != partition_index:
-            raise ValueError("Paired bootstrap received an episode from another partition")
-        for policy in POLICIES:
-            trace = traces_by_policy[policy][index]
-            if trace.policy != policy or trace.episode_index != episode.episode_index:
-                raise ValueError("Paired bootstrap traces are not aligned with policies")
+    if not n or any(ep.partition_index != partition_index for ep in episodes):
+        raise ValueError("Bootstrap requires one nonempty partition")
+    if len({ep.episode_index for ep in episodes}) != n:
+        raise ValueError("Duplicate source episode")
+    for policy in POLICIES:
+        traces = traces_by_policy[policy]
+        if len(traces) != n or any(t.policy != policy for t in traces):
+            raise ValueError("Incomplete or mislabeled policy traces")
     rng = rng_for(partition_index, 0, STREAM_BOOTSTRAP)
     arrays = {policy: _policy_arrays(episodes, traces_by_policy[policy]) for policy in POLICIES}
     draws = {

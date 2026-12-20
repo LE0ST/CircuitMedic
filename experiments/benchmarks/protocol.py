@@ -49,13 +49,13 @@ def partition_by_name(name: str) -> Partition:
 
 
 def require_stage_partition(partition: Partition) -> None:
-    if partition.index not in STAGE_ALLOWED_PARTITIONS:
+    if partition.index not in STAGE_ALLOWED_PARTITIONS or partition != PARTITIONS[partition.index]:
         raise PermissionError(
             f"Partition '{partition.name}' is closed until Freeze B and Leonardo authorization"
         )
 
 
-def require_open_partition_index(partition_index: int) -> Partition:
-    partition = PARTITIONS[partition_index]
+def checked_partition(index: int) -> Partition:
+    partition = PARTITIONS[index]
     require_stage_partition(partition)
     return partition

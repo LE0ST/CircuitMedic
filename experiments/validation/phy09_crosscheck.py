@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--analytical-src",
         type=Path,
-        required=True,
+        default=ROOT / "src",
         help="Directory that contains the circuitmedic package, typically <worktree>/src",
     )
     args = parser.parse_args(argv)

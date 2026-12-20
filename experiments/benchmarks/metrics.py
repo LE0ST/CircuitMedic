@@ -7,7 +7,7 @@ import numpy as np
 
 from circuitmedic.engine import THRESHOLD
 from experiments.benchmarks.generator import Episode
-from experiments.benchmarks.protocol import HYPOTHESIS_IDS, POLICIES
+from experiments.benchmarks.protocol import HYPOTHESIS_IDS, POLICIES, checked_partition
 from experiments.benchmarks.runner import PolicyTrace
 
 
@@ -18,6 +18,9 @@ def _percentile(values: list[float], q: float) -> float:
 
 
 def episode_outcome(episode: Episode, trace: PolicyTrace) -> dict[str, float | int | bool | None | str]:
+    checked_partition(episode.partition_index)
+    if (episode.partition_index, episode.episode_index) != (trace.partition_index, trace.episode_index):
+        raise ValueError("Mismatched episode and trace")
     diagnosed = trace.stop == "diagnose"
     correct = bool(diagnosed and trace.selected_hypothesis_id == episode.hypothesis_id)
     confident = bool(diagnosed and max(trace.posterior) >= THRESHOLD)
@@ -42,13 +45,20 @@ def episode_outcome(episode: Episode, trace: PolicyTrace) -> dict[str, float | i
 def summarize_policy(episodes: list[Episode], traces: list[PolicyTrace]) -> dict:
     if len(episodes) != len(traces) or not episodes:
         raise ValueError("Metric summary requires paired non-empty episode traces")
+    if len({ep.partition_index for ep in episodes}) != 1 or len({t.policy for t in traces}) != 1:
+        raise ValueError("Mixed partitions or policies")
     outcomes = [episode_outcome(episode, trace) for episode, trace in zip(episodes, traces)]
     n = len(outcomes)
     diagnosed = sum(item["diagnosed"] for item in outcomes)
     correct = sum(item["correct"] for item in outcomes)
     stop_latencies = [value for trace in traces for value in trace.stop_latencies_ms]
     select_latencies = [value for trace in traces for value in trace.select_latencies_ms]
-    step_latencies = stop_latencies + select_latencies
+    # One latency per controller step. The terminal check has no selection.
+    step_latencies = [
+        stop + select
+        for trace in traces
+        for stop, select in zip(trace.stop_latencies_ms, (*trace.select_latencies_ms, 0.), strict=True)
+    ]
     by_hypothesis = {}
     grouped: dict[str, list] = defaultdict(list)
     for item in outcomes:

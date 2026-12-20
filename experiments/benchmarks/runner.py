@@ -8,12 +8,13 @@ import numpy as np
 
 from circuitmedic.engine import ACTIONS, IDS, choose, evaluate, posterior, prior
 from experiments.benchmarks.generator import Episode
-from experiments.benchmarks.protocol import BUDGET, POLICIES, require_open_partition_index
+from experiments.benchmarks.protocol import BUDGET, POLICIES, checked_partition
 from experiments.benchmarks.seeds import STREAM_RANDOM, rng_for
 
 
 @dataclass(frozen=True)
 class PolicyTrace:
+    partition_index: int
     episode_index: int
     policy: str
     stop: str
@@ -34,9 +35,9 @@ def _terminal_hypothesis(stop: str, belief: np.ndarray) -> str | None:
 
 
 def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTrace:
+    checked_partition(episode.partition_index)
     if policy not in POLICIES:
         raise ValueError(f"Unknown policy: {policy}")
-    require_open_partition_index(episode.partition_index)
     rng = (
         rng_for(episode.partition_index, episode.episode_index, STREAM_RANDOM)
         if policy == "random"
@@ -68,6 +69,7 @@ def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTra
     if warmup:
         return run_policy(episode, policy, warmup=False)
     return PolicyTrace(
+        partition_index=episode.partition_index,
         episode_index=episode.episode_index,
         policy=policy,
         stop=state.stop,
@@ -88,5 +90,4 @@ def run_episode(episode: Episode) -> dict[str, PolicyTrace]:
 
 def warmup_controller(episode: Episode, repeats: int = 8) -> None:
     for _ in range(repeats):
-        run_policy(episode, "eig_cost")
-        run_policy(episode, "fixed")
+        run_episode(episode)

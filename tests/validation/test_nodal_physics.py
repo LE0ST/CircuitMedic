@@ -111,13 +111,11 @@ def test_perturbed_resistor_swap_preserves_output_symmetry():
 
 
 def test_phy_09_analytical_vs_nodal():
-    physics = pytest.importorskip(
-        "circuitmedic.physics",
-        reason="PHY-09 pending: Codex analytical engine is not on this worktree",
-    )
+    from circuitmedic import physics
     from experiments.validation.phy09_crosscheck import PHY09_ATOL, compare_against_analytical
 
     errors = compare_against_analytical(physics.STATES, physics.response, GRID)
+    assert set(errors) == set(physics.STATES) and len(GRID) == 200
     worst = max(errors.values())
     assert worst < PHY09_ATOL, errors
 
