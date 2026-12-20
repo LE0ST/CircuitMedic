@@ -10,7 +10,8 @@
   - `npm run test` (`vitest run`): 3 files passed, 12/12 tests passed (OpenAPI contract & error invariants, SVG topology & keyboard probes, Guided Challenge flow, dynamic threshold, CM-03 negative estimate + abstention, in-flight lock, 409 `REVISION_CONFLICT` refetch, Benchmark 503 & 200 null `selective_accuracy`).
   - `npm run build` (`tsc -b && vite build`): succeeded (`dist/assets/index-DQioFuDL.css` 17.10 kB, `dist/assets/index-h_dM296k.js` 273.21 kB).
   - Browser QA on `http://127.0.0.1:5173` (0 console/page errors): verified Guided Challenge end-to-end, keyboard probe selection (`Tab`/`Enter`), Free Practice stress scenario (CM-03 `-0.0124 V` + exact warning + `insufficient_evidence` keeping `H1 / H2` + abstention `is_correct = null`), Benchmark 503 state, and no document-level horizontal overflow at `1920x1080`, `1366x768`, and `390x844`.
-- Blockers / notes: None blocking. Minor optional M5 polish: secondary SVG micro-labels scale down small at `390px` mobile width; `esbuild@0.25.12` postinstall script was blocked by npm 12 `allowScripts` warning without breaking tests or build. Awaiting M3 backend integration and Leonardo's review.
+- Blockers / notes: None blocking. Minor optional M5 polish: secondary SVG micro-labels scale down small at `390px` mobile width (deferred to M5); `esbuild@0.25.12` postinstall script was blocked by npm 12 `allowScripts` warning without breaking tests or build.
+- Status: **COMPLETED** — accepted by Leonardo Yactayo at commit `0725f60` (2026-12-20 PET). Worktree kept clean; standing by for M3 real API handoff. No merges, pushes, or publications performed.
 
 ## Grok Build
 Pending handoff.
