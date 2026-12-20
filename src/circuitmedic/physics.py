@@ -51,4 +51,6 @@ def response(c: Circuit, frequency_hz):
         raise ValueError("Frequency must be finite and nonnegative")
     s = 2j*pi*f
     out = 1/(1 + s*c.c2*(c.r1+c.r2) + (s*c.time_scale)**2)
-    return out, (1+s*c.r2*c.c2)*out
+    # Cancel the common factor exactly only when C1 == C2.
+    a = 1/(1+s*c.r1*c.c2) if c.c1 == c.c2 else (1+s*c.r2*c.c2)*out
+    return out, a
