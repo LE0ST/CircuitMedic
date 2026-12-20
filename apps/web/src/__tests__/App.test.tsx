@@ -35,8 +35,9 @@ describe('App integration flows', () => {
     expect(await screen.findByTestId('budget-display')).toHaveTextContent('4 / 6 credits');
     expect(screen.getByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
 
-    // Take M05 -> ready
-    await user.click(screen.getByRole('button', { name: /M05/i }));
+    // Take M05 -> ready (click from the Benchtop Instrument dock)
+    const instrumentDock = screen.getByRole('complementary', { name: /Benchtop Instrument/i });
+    await user.click(within(instrumentDock).getByRole('button', { name: /M05/i }));
     expect(await screen.findByTestId('session-status')).toHaveTextContent('Ready to Diagnose');
     expect(screen.queryByTestId('premature-warning')).not.toBeInTheDocument();
 
@@ -218,5 +219,34 @@ describe('App integration flows', () => {
     // Switching back to Guided Challenge works cleanly
     await user.click(screen.getByRole('button', { name: 'Guided Challenge' }));
     expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
+  });
+
+  it('transitions smoothly from Welcome overlay into the interactive workbench', async () => {
+    const user = userEvent.setup();
+    render(<App client={new FixtureLabApiClient()} initialStage="welcome" />);
+
+    expect(await screen.findByTestId('welcome-overlay')).toBeInTheDocument();
+    expect(screen.queryByTestId('session-status')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('start-guided-btn'));
+    expect(screen.queryByTestId('welcome-overlay')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
+    expect(screen.getByRole('button', { name: /M02/i })).toBeEnabled();
+  });
+
+  it('falls back gracefully to SchematicSvg when WebGL is unavailable and supports manual view toggle', async () => {
+    const user = userEvent.setup();
+    render(<App client={new FixtureLabApiClient()} />);
+
+    // jsdom has no WebGL context -> graceful SchematicSvg fallback
+    expect(await screen.findByTestId('webgl-fallback')).toBeInTheDocument();
+    expect(screen.getByText(/Schematic View active/i)).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('view-schematic-btn'));
+    expect(screen.queryByTestId('webgl-fallback')).not.toBeInTheDocument();
+    expect(screen.getByText('Unity-Gain Sallen-Key Low-Pass Filter')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('view-3d-btn'));
+    expect(await screen.findByTestId('webgl-fallback')).toBeInTheDocument();
   });
 });
