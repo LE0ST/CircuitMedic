@@ -9,3 +9,4 @@ dist/
 /0[123]_*.md
 /README.md
 /experiments/results/
+*.tsbuildinfo

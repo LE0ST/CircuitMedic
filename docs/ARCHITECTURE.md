@@ -5,3 +5,8 @@ Active status precedence ready, insufficient_evidence, ambiguous after measureme
 
 ## Scientific adapter for M3 and independent benchmark
 Import circuitmedic.engine from src. Use zero-based action indices 0..5 mapped through ACTIONS[i].id. ID order IDS = H0..H4. For each step call posterior(prior(guided), [(index, signed_volts), ...]) on the complete history to avoid underflow from feeding rounded beliefs back. Use evaluate(p, used_indices, budget=6, internal_cost=2) for the common automatic stop, then choose(state, policy, seeded_rng). stop is diagnose, abstain or None. Human sessions keep manual control. Store episode(h, relative_offsets, standard_normal_noise) privately once per lab session. The benchmark must substitute the independent nodal readings. Use uv run --locked python with src on PYTHONPATH outside pytest.
+
+## M3 local connection
+From integration root run `uv run --locked python -m uvicorn apps.api.main:app --app-dir src --host 127.0.0.1 --port 8000 --workers 1`. Verify GET /health and /openapi.json. Restart loses all sessions. No backend secrets required.
+From apps/web in either integration or the frontend worktree, run `npm.cmd ci` on first setup. In PowerShell set `$env:VITE_API_MODE = 'api'` and `$env:VITE_API_BASE_URL = ''` before `npm.cmd run dev -- --strictPort`. Use http://127.0.0.1:5173 or append --port 5174 for a second instance. Vite proxies /health and /api to loopback port 8000. Do not use a cross-origin base URL.
+Verify M02, H1/H2 tie, M05, ready, diagnosis, practice and abstention. On stale revision refetch the session. Expect 503 BENCHMARK_UNAVAILABLE until verified results exist.
