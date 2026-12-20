@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from circuitmedic.engine import ACTIONS, FREQUENCIES, IDS
-from experiments.benchmarks.protocol import HYPOTHESIS_IDS, PARTITIONS
+from experiments.benchmarks.protocol import HYPOTHESIS_IDS, PARTITIONS, require_open_partition_index
 from experiments.benchmarks.seeds import STREAM_COMPONENTS, STREAM_NOISE, rng_for
 from experiments.validation.nodal import HYPOTHESES, Components, transfer
 
@@ -50,7 +50,7 @@ def nodal_magnitudes(components: Components) -> np.ndarray:
 
 
 def generate_episode(partition_index: int, episode_index: int) -> Episode:
-    partition = PARTITIONS[partition_index]
+    partition = require_open_partition_index(partition_index)
     if episode_index < 0 or episode_index >= partition.episodes:
         raise IndexError("Episode index is outside the frozen partition")
     hypothesis_id = hypothesis_for_index(episode_index)
@@ -78,7 +78,7 @@ def generate_episode(partition_index: int, episode_index: int) -> Episode:
 
 
 def generate_partition(partition_index: int) -> list[Episode]:
-    partition = PARTITIONS[partition_index]
+    partition = require_open_partition_index(partition_index)
     return [generate_episode(partition_index, index) for index in range(partition.episodes)]
 
 

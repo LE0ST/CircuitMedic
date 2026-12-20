@@ -55,6 +55,8 @@ def test_stage_guard_blocks_final_partitions():
     for name in ("calibration", "primary", "tolerance", "noise", "combined"):
         with pytest.raises(PermissionError):
             require_stage_partition(partition_by_name(name))
+        with pytest.raises(PermissionError):
+            generate_episode(partition_by_name(name).index, 0)
     with pytest.raises(PermissionError):
         run_development_main(["--partition", "primary"])
 
@@ -63,15 +65,13 @@ def test_balanced_hypotheses_and_reproducible_episodes():
     first = generate_episode(0, 0)
     again = generate_episode(0, 0)
     later = generate_episode(0, 5)
-    other_partition = generate_episode(1, 0)
     assert first.hypothesis_id == "H0"
     assert generate_episode(0, 1).hypothesis_id == "H1"
     assert generate_episode(0, 4).hypothesis_id == "H4"
     assert later.hypothesis_id == "H0"
     assert first == again
     assert first.offsets != later.offsets
-    assert first.offsets != other_partition.offsets
-    assert first.noise != other_partition.noise
+    assert first.noise != later.noise
 
 
 def test_component_offsets_are_constant_and_within_tolerance():
@@ -156,6 +156,8 @@ def test_metrics_and_paired_bootstrap_shapes():
     assert low <= high
     again = paired_bootstrap(episodes, traces, partition_index=0, resamples=32)
     assert again["intervals"] == bootstrap["intervals"]
+    with pytest.raises(ValueError):
+        paired_bootstrap(episodes, {**traces, "fixed": traces["fixed"][::-1]}, 0, 2)
 
 
 def test_development_partition_size_guard():

@@ -53,3 +53,9 @@ def require_stage_partition(partition: Partition) -> None:
         raise PermissionError(
             f"Partition '{partition.name}' is closed until Freeze B and Leonardo authorization"
         )
+
+
+def require_open_partition_index(partition_index: int) -> Partition:
+    partition = PARTITIONS[partition_index]
+    require_stage_partition(partition)
+    return partition

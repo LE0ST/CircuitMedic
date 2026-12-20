@@ -8,12 +8,13 @@ import numpy as np
 
 from circuitmedic.engine import ACTIONS, IDS, choose, evaluate, posterior, prior
 from experiments.benchmarks.generator import Episode
-from experiments.benchmarks.protocol import BUDGET, POLICIES
+from experiments.benchmarks.protocol import BUDGET, POLICIES, require_open_partition_index
 from experiments.benchmarks.seeds import STREAM_RANDOM, rng_for
 
 
 @dataclass(frozen=True)
 class PolicyTrace:
+    episode_index: int
     policy: str
     stop: str
     selected_hypothesis_id: str | None
@@ -35,6 +36,7 @@ def _terminal_hypothesis(stop: str, belief: np.ndarray) -> str | None:
 def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTrace:
     if policy not in POLICIES:
         raise ValueError(f"Unknown policy: {policy}")
+    require_open_partition_index(episode.partition_index)
     rng = (
         rng_for(episode.partition_index, episode.episode_index, STREAM_RANDOM)
         if policy == "random"
@@ -66,6 +68,7 @@ def run_policy(episode: Episode, policy: str, warmup: bool = False) -> PolicyTra
     if warmup:
         return run_policy(episode, policy, warmup=False)
     return PolicyTrace(
+        episode_index=episode.episode_index,
         policy=policy,
         stop=state.stop,
         selected_hypothesis_id=_terminal_hypothesis(state.stop, belief),
