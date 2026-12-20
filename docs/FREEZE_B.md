@@ -1,7 +1,7 @@
 # Freeze B preparation • protocol v1.1
 
-Status: **NOT CLOSED**. Calibration, primary, shift and reserved sensitivity runs remain blocked.
-Development results are debugging and implementation-check evidence only.
+Status: **NOT CLOSED**. Independent calibration review verdict: **GO WITH OBSERVATIONS**.
+Primary, shift and reserved sensitivity runs remain blocked. Freeze B closure remains Leonardo's decision.
 
 ## Recorded candidate
 
@@ -9,10 +9,11 @@ Development results are debugging and implementation-check evidence only.
 |---|---|
 | Branch | `research/independent-validation` |
 | Integration base merged | `4670457` / candidate `b48e900` |
-| Preserved Grok review | `b5353fc` |
+| Calibration candidate | `86711c463eff95ac1e0e503fcbc6fa72831bbcab` |
+| Calibration documentation | `8487adb4497e7b75239ec9cdd12fa6ecff898447` |
 | Protocol | Freeze A v1.1, unchanged |
 | Sample counts frozen | development 500, calibration 1000, primary 2500, tolerance 1000, noise 1000, combined 1000 |
-| Executed in this stage | development and development-only sensitivity checks |
+| Calibration | completed by Codex; independently reviewed from artifacts only |
 
 ## Implemented, still sealed
 
@@ -43,13 +44,10 @@ Development sensitivity replay, 500 shared development cases:
 
 These figures are implementation checks, not confirmatory claims.
 
-## Remaining requirements before calibration authorization
+## Remaining requirements
 
-1. Leonardo explicitly authorizes a calibration-only check.
-2. Calibration is run with `--authorize-calibration` and inspected without changing `0.95` unless a documented revision is approved.
-3. Sensitivity implementation and scoped gates are reviewed on this revision.
-4. Sample counts, hashes, hardware and deviations are pinned.
-5. Leonardo explicitly closes Freeze B.
-6. Final evaluation, including reserved sensitivities and stress partitions, requires a later independent authorization.
+1. Leonardo decides whether to close Freeze B. This branch does not close it.
+2. Retain threshold `0.95` unless Leonardo approves a documented revision.
+3. Final evaluation, including reserved sensitivities and stress partitions, requires a later independent authorization.
 
-No reserved episode was generated in this completion step. No seed, policy or acceptance criterion was changed.
+See `docs/CALIBRATION_REVIEW.md`. No seed, policy or acceptance criterion was changed.
