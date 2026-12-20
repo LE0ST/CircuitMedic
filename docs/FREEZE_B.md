@@ -1,16 +1,27 @@
-# Freeze B • CircuitMedic v1.1 • 2026-12-20 PET
+# CircuitMedic • Freeze B • CLOSED
 
-**HOLD pending Leonardo's decision.** Calibration only was authorized and completed on 20 December 2026. Authorization consumed. The final run requires a separate later decision. MITNC-1.0 applies.
+**CLOSED at 2026-12-20T17:49:36-05:00 (PET). Final evaluation NOT AUTHORIZED.**
+
+Leonardo Yactayo, Tech Lead, explicitly authorized closure only and accepted GO WITH OBSERVATIONS. The immutable scientific commit is 86711c463eff95ac1e0e503fcbc6fa72831bbcab. Later records 3496d04 (manifest), 8487adb (calibration), c7596a578f2dfc7c6895febf5d01205119254398 (independent review) and this closure merge are documentary. The merge containing this entry identifies the closure, never the scientific executable. MITNC-1.0 and Freeze A v1.1 remain binding. No threshold, policy, parameter, metric, seed, sample or analysis changes. Calibration permission was consumed. No evaluations were run for closure.
+
+## Accepted observations
+
+[Full independent review](CALIBRATION_REVIEW.md), unchanged SHA-256 7eb79cc5e65e52dae2f026ac91d11a45a51fc481184f7bc28343e721e06485a8. Grok Build found no material discrepancies in integrity, episode pairing, counts, metrics, intervals or reconstruction. The historical review decision predates this approval. Retained SHA256SUMS.txt SHA-256 d174f149fb6edaef6da0e113a8eb318568eca6bb0a1a7f62d9862c234b3305c4. All 13 listed hashes and 14 ZIP members verified against local evidence. Preserve all original episodes including (1,0).
+
+- Case 53 was H3. M01 at 0.937022662 V led EIG/Cost to H0 with posterior 0.997751634. The other three policies correctly diagnosed H3. The stop followed the approved rule.
+- Mean confidence exceeded selective accuracy for every policy. The nominal independent likelihood omits tolerances and their shared effects across observations. This may contribute to overconfidence, without proving causality. Only one EIG/Cost case fell in [0.95,0.99). The 0.95 decision threshold is not a guarantee of local or real-world reliability.
+- Use stored warmed per-step timings including shared stop and selection splits. The external calibration observer watched the evaluation return only. Wall time can include capture overhead and cannot stand in for step latency, HTTP or browser responsiveness.
+- Historical access and seed-only draws are retained below. No original cases removed. Calibration intervals, including degenerate ones, cannot establish final claims or bound unseen failures. These observations do not warrant changing the frozen candidate.
 
 ## Calibration evidence
 
-[Report](CALIBRATION.md). One evaluation, 1000 cases, 4000 terminal traces, 2000 paired resamples. EIG/cost 999 correct, one confident H3 to H0 error. Confidence near 0.95 is poorly sampled. Do not interpret the nominal threshold as a reliability guarantee. No implementation or protocol changes recommended. Ready for review, not signed off.
+[Report](CALIBRATION.md). One evaluation, 1000 cases, 4000 terminal traces, 2000 paired resamples. EIG/cost 999 correct, one confident H3 to H0 error. Confidence near 0.95 is poorly sampled. Do not interpret the nominal threshold as a reliability guarantee. No implementation or protocol changes recommended. Accepted by Leonardo.
 Local private artifacts under experiments/results. SHA-256:
 - calibration-86711c4/calibration.json 03064c43b65329c5e2b553cee83d35bb06a8489496fa2e6d4ab61cfa9101a804
 - calibration-86711c4.zip c126863b2c93f13db0018bccd456f6104ab91cd90f37b90e692255e82d22e373
 - Offline reanalysis reproduced summary, error and reliability files byte-for-byte. Keep historical exceptions and all episodes. No primary, shift or reserved sensitivity evaluation.
 
-## Calibration candidate
+## Frozen scientific candidate
 
 - Local integration merge 86711c463eff95ac1e0e503fcbc6fa72831bbcab, tree 092297f1aca1edce78022c52351b7293b52a0b6e.
 - Parents fed52d92d017dd8847e72107f527cd2612a146dc ea761bc96003b2cce3fe8aba79a3aa3d0273b72e. Includes Grok review b5353fc, reconciliation e0ec720, runners ea761bc, license 471bedc and agent instructions fed52d9. Documentation-only follow-up does not change the candidate.
@@ -55,3 +66,59 @@ Grok used 200 development bootstrap draws. Integrated default restored to 2000 p
 | internal cost 3 | 1.000 | 2.202 |
 
 These figures are implementation checks, not confirmatory claims.
+
+## Final evaluation procedure • blocked until separate written authorization
+
+Leonardo must explicitly authorize one final run of the frozen candidate, including primary, all three shifts and all four primary-based sensitivities. Do not infer permission from this closure or from the existence of the CLI flag. Do not rerun calibration.
+
+### Frozen design
+
+Use [Freeze A v1.1](EXPERIMENTS.md) verbatim. Random uniformly chooses feasible unused actions. Fixed takes the first feasible unused item in M02, M05, M01, M04, M03, M06. EIG and EIG/Cost maximize bits and bits per credit respectively, ties by lower cost then ID. All four use the same potential readings, uniform prior and controller. Diagnose at maximum posterior ≥0.95 without unresolved top equivalence. Otherwise abstain when no feasible action remains or maximum raw EIG <1e-6 bits. No repeats or tuning. Root 20261220, spawn keys (partition, episode, stream) with streams 0 components, 1 noise, 2 Random, 3 bootstrap. Keep all IDs in order, H0–H4 by index modulo five. Each scenario uses 2,000 whole-episode paired resamples, 95% percentile intervals. Nominal inference sigma always 10 mV. Budget 6, output cost 1.
+
+| Scenario | Index | Cases | Tolerance | Observation sigma | Internal cost |
+|---|---|---:|---:|---:|---:|
+| Primary | 2 | 2500 | ±5% | 10 mV | 2 |
+| Tolerance | 3 | 1000 | ±10% | 10 mV | 2 |
+| Noise | 4 | 1000 | ±5% | 30 mV | 2 |
+| Combined | 5 | 1000 | ±10% | 30 mV | 2 |
+| Two noise sensitivities | 2 reused | 2500 each | ±5% | 5 and 15 mV | 2 |
+| Two cost sensitivities | 2 reused | 2500 each | ±5% | 10 mV | 1 and 3 |
+
+5,500 distinct new cases, 15,500 scenario-case evaluations, 62,000 scored policy traces plus standard unscored warmups. Reuse all primary component values and standard normal draws, rescaling only readings for noise or changing only internal costs. Report primary separately from secondary analyses. Compare EIG/Cost separately with Random, Fixed and EIG. Require both lower bounds: comparator minus EIG/Cost mean cost >0 and EIG/Cost minus comparator global accuracy >−0.02. Recheck from intervals rather than treating the generic development_claim_gate label as approval.
+
+### Commands for a future authorized run only
+
+PowerShell 7 on the recorded machine. Use a new detached worktree. Keep the integration evidence folder intact. The existing verifier runs under a non-main name to avoid rewriting calibration preflight.json. It checks the pinned manifest and imported engine without running a partition. Stop at any failed check.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Set-Location G:\Desarrollo\03-Hackatones\CircuitMedic
+$candidate = '86711c463eff95ac1e0e503fcbc6fa72831bbcab'
+$dest = 'G:\Desarrollo\03-Hackatones\CircuitMedic-final-86711c4'
+$verify = (Resolve-Path 'experiments/results/calibration-86711c4/verify.py').Path
+if ((Get-FileHash $verify).Hash -ne 'f5a494f28cffbfcf3689a14a21ec0d87e26e0479de34498f8c7e9a65ce929b2c') { throw 'Verifier mismatch' }
+if (Test-Path $dest) { throw 'Preserve prior worktree and inspect' }
+git worktree add --detach $dest $candidate
+Set-Location $dest
+uv sync --offline --locked --python 3.12.14 --link-mode copy
+uv pip check
+uv run --offline --locked python -c "import runpy,sys; runpy.run_path(sys.argv[1],run_name='preflight_only')" $verify
+if ((git rev-parse HEAD) -ne $candidate -or (git status --porcelain)) { throw 'Unexpected checkout' }
+if (Test-Path experiments/results/final.json) { throw 'Existing output' }
+$start = Get-Date -Format o
+uv run --offline --locked python -m experiments.benchmarks.run_final --authorize-final
+$end = Get-Date -Format o
+$start
+$end
+Get-FileHash experiments/results/final.json -Algorithm SHA256
+git status --short
+~~~
+
+Allow roughly 8–11 minutes of CPU execution (15,500 scored cases scaled from 33.11 s per 1,000 calibration cases and 20.07 s per 500 development cases, excluding setup). This estimate is not a measured final runtime. Do not truncate slow runs.
+
+### Evidence and failure handling
+
+Retain the console transcript, exact commit/tree, start/end PET, environment, manifest, and private ignored experiments/results/final.json with SHA-256. The stock runner exports aggregate results only and removes episode and trace references. It does not export a raw trace archive or embed the candidate commit. Do not use the calibration capture script. Check protocol_version 1.1, hardware, primary, shifts (tolerance, noise, combined), noise_sensitivity and cost_sensitivity, with exactly eight scenarios as above. Verify each count, index, inference and generation sigma, cost, all four policies, H0–H4 counts (500 each for primary and sensitivities, 200 each per shift), 2,000 draws and paired intervals. Check global and selective accuracy, coverage, error and confident error, abstention, ambiguity, cost, measurements, Brier, warmed p50/p95 and controller/selection splits. Require finite values and correct probability identities, allowing null selective accuracy only with zero coverage. Retain negative outcomes. Keep results private and the benchmark API unchanged.
+
+If preflight fails, stop before data access. If execution, export or validation fails, preserve the checkout, partial output and logs, record which stages are known to have run and notify Leonardo. No automatic retry, overwrite, replacement, dropped cases, tuning or additional runs. Require a new explicit decision before any retry or scientific change.
