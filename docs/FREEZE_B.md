@@ -1,6 +1,14 @@
 # Freeze B • CircuitMedic v1.1 • 2026-12-20 PET
 
-**HOLD.** Technical GO to request calibration only. No execution permission granted. Leonardo must approve calibration separately and later sign off Freeze B and authorize final evaluation. MITNC-1.0 applies.
+**HOLD pending Leonardo's decision.** Calibration only was authorized and completed on 20 December 2026. Authorization consumed. The final run requires a separate later decision. MITNC-1.0 applies.
+
+## Calibration evidence
+
+[Report](CALIBRATION.md). One evaluation, 1000 cases, 4000 terminal traces, 2000 paired resamples. EIG/cost 999 correct, one confident H3 to H0 error. Confidence near 0.95 is poorly sampled. Do not interpret the nominal threshold as a reliability guarantee. No implementation or protocol changes recommended. Ready for review, not signed off.
+Local private artifacts under experiments/results. SHA-256:
+- calibration-86711c4/calibration.json 03064c43b65329c5e2b553cee83d35bb06a8489496fa2e6d4ab61cfa9101a804
+- calibration-86711c4.zip c126863b2c93f13db0018bccd456f6104ab91cd90f37b90e692255e82d22e373
+- Offline reanalysis reproduced summary, error and reliability files byte-for-byte. Keep historical exceptions and all episodes. No primary, shift or reserved sensitivity evaluation.
 
 ## Calibration candidate
 
@@ -27,7 +35,7 @@
 
 Freeze A unchanged. Development 0 (500); calibration 1 (1000); primary 2 (2500); tolerance 3, noise 4, combined 5 (1000 each). Uniform H0–H4 by index modulo five. Root 20261220 and streams 0–3. Threshold 0.95, nominal inference sigma 10 mV, budget 6, costs 1/2, same four policies, common stopping, 2000 paired resamples and 95% percentile intervals. See EXPERIMENTS.md.
 Only partition 0 is open by default. Calibration adds 1, final adds 2–5. Exact CLI switches --authorize-calibration and --authorize-final are separate procedural controls, not identity verification. No abbreviated flags, nested grants or process-wide sharing. Scope resets on exception. Reserved transforms restricted to primary. Tests use metadata and sentinels that fail before any reserved draw.
-After explicit calibration approval, verify this exact revision in an isolated checkout and locked environment. Inspect only the 1000 calibration cases at ±5% and 10 mV. Record accuracy, coverage, abstention, confident errors, Brier score, per-hypothesis evidence, commit and output hash. No tuning or sample replacement. Keep final data sealed pending independent authorization.
+Completed calibration checklist (historical only): verify this exact revision in an isolated checkout and locked environment. Inspect only the 1000 calibration cases at ±5% and 10 mV. Record accuracy, coverage, abstention, confident errors, Brier score, per-hypothesis evidence, commit and output hash. No tuning or sample replacement. Keep final data sealed pending independent authorization.
 
 ## Historical deviations
 
