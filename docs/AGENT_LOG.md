@@ -43,6 +43,27 @@
     - `dist/assets/index-94CMRttf.js` is `904.33 kB` (`245.58 kB` gzip) because Three.js is in the main chunk; recommend lazy-loading / dynamic `import()` code-splitting in Phase 3D-2.
     - Abrupt resize from `1920x1080` directly to `390x844` caused one `OP_TIMEOUT` in the isolated webview bridge (recovered cleanly via fresh tab); recommend debouncing `ResizeObserver` in `WorkbenchEngine.ts` in Phase 3D-2.
   - **Status:** **READY FOR TECH LEAD VISUAL REVIEW (STOPPED BEFORE PHASE 3D-2).** No backend/contract/Freeze A/B changes, no merges, pushes, or publications performed.
+- 2026-12-20 PET **FASE 3D-2 — Interactive Electronics Workbench Refinement** (`feat/interactive-lab`, preserving recovery commits `e4cda6e` and `195770b`):
+  - **Atomic commits:**
+    - `af942c0` `perf(web): lazy-load Three.js workbench, debounce resize, and optimize shadow updates`
+    - `3f442b3` `feat(web): upgrade 3D PCB realism, DMM rotary frequency control, and probe drag snap`
+    - `7fd5b1c` `feat(web): simplify action dock, add Guided H1/H2 focus, and direct PCB diagnosis confirmation`
+    - `ef740f0` `test(web): add FASE 3D-2 tests for Guided H1/H2 focus, incorrect outcome, and frequency tuning`
+  - **Key upgrades:** Continuous single-screen Three.js scene (Welcome -> Active -> Outcome -> Reset, respecting `prefers-reduced-motion`); split `webglDetect.ts` + dynamic `import()` lazy-loading for `WorkbenchEngine` and `three-vendor` chunk; `pixelRatio <= 1.5` (adaptive drop to `1.0`), `shadowMap.autoUpdate = false`, debounced `ResizeObserver` (`80 ms`), throttled idle pulse loop (~25-30 Hz); dog-bone `LatheGeometry` resistors with silver conical solder fillets and IEC 4-band rings; splayed-lead ceramic disc caps (`103`/`203` upright); DIP-8 physical pin-1 notch, dimple, gull-wing leads, and AO contact shadow; hex brass standoffs & Phillips cross-slotted screws; GND earth symbol & insulated alligator clip; printed DMM faceplate (`AC SOURCE 1 Vrms · RMS METER`) with rotary frequency dial (cycles `500 Hz` / `1.59 kHz` / `5 kHz` without spending credits) and explicit `MEAS` button; pointer-captured probe drag with magnetic snap preview; simplified right action dock (removed duplicate 2D DMM shell; compact readout + 2x3 matrix synced with 3D dial; zero vertical scroll at `1366x768`); Guided `H1/H2` posterior focus with `Show all 5 (+3 = 0%)` toggle; direct 3D PCB component click staging with explicit confirmation card (`pcb-confirm-box`); enriched Outcome card differentiating Correct / Incorrect / Abstained with printed nominal vs revealed actual value comparison.
+  - **Tests & build (after final polish):**
+    - `npm run typecheck` (`tsc --noEmit`): passed (0 errors).
+    - `npx vitest run --testTimeout=15000`: 4 test files passed, **21/21 tests passed** (8.29s).
+    - `npm run build` (`tsc -b && vite build`): succeeded in 4.14s (`dist/index.html` 0.43 kB, `dist/assets/index-DzUTkpMJ.css` 20.98 kB / 5.64 kB gzip, **`dist/assets/index-4DGtqC22.js` 286.48 kB / 87.91 kB gzip** [down 68.3% from `904.33 kB`], lazy `dist/assets/WorkbenchEngine-DKP1niGC.js` 44.23 kB / 13.61 kB gzip, lazy `dist/assets/three-vendor-BCsxzGAU.js` 590.23 kB / 149.06 kB gzip).
+  - **Observed real GPU performance (`data-perf-*` on `NVIDIA GeForce 820M` D3D11, `on-demand` render):**
+    - `1920x1080` real orbit drag: **`60 FPS`, `5.3 ms`**, `157` draw calls, `10,814` tris, DPR `1` (post-reset `60 FPS`, `9 ms`, `154` calls).
+    - `1366x768` Welcome initial settle: `43 FPS / 23.3 ms` (`210` calls, `16,158` tris, DPR `1`); Active settled GPU frame `9.1-20.6 ms`.
+    - `390x844` direct resize stress test (`1920x1080` -> `390x844`): **ZERO `OP_TIMEOUT`**, `14.5 ms`, `0 px` horizontal overflow.
+    - Note: active-only FPS sampling added so idle `on-demand` pauses do not pull reported FPS down.
+  - **Live API browser evidence (`http://127.0.0.1:5173` -> `http://127.0.0.1:8000`, 0 console/network errors, `Live API` active):**
+    - Final post-polish captures: `final_step_81.png` (Welcome `1366x768`, clean DMM clearance, upright `103`), `final_step_91.png` (`1920x1080` Active Bench, `60 FPS / 5.3 ms`), `final_step_99.png` (Ambiguity H1/H2 `1366x768`, `M02 = 0.3121 V`, inline `Measure M05`), `final_step_105.png` (Schematic View `1366x768`, live `0.3121 V` + `A` recommendation).
+    - Full 12-state QA captures (pre-micro-polish, same flows verified): `final_step_14.png` (Active Guided Start `1366x768`, all panels fit above `y = 703.5 px`), `final_step_30.png` (`M05 = 0.4232 V` Ready + PCB R2 click confirmation box `pcb-confirm-box`), `final_step_36.png` (Incorrect Diagnosis: `R1` red band gold ring vs `R2` crimson ring), `final_step_42.png` (Abstention: `R1` emerald ring, `0 / 6 cr`), `final_step_50.png` (Free Practice 5 rows, `M01 = 0.9811 V`, `H3 = 100.0%`), `final_step_56.png` (Correct Diagnosis H3: `C1` flipped to `203` emerald ring), `final_step_66.png` (Mobile `390x844` vertical stack, `0 px` horizontal overflow).
+  - **Honest verification limits:** Automated video recording is not supported by the isolated browser subagent; delivered high-res PNG captures across every required state and viewport instead. Root `LICENSE` on `feat/interactive-lab` remains untouched (`apps/web/package.json` uses `LicenseRef-MITNC-1.0`; Codex/integration must preserve `integration:LICENSE` MITNC-1.0 on merge).
+  - **Status:** **READY FOR TECH LEAD REVIEW (STOPPED AFTER FASE 3D-2).** Zero backend, contract, Freeze A/B, or external edits; local commits only.
 
 ## Grok Build
 Pending handoff.
