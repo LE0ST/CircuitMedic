@@ -89,4 +89,7 @@ def decide(id: UUID, body: Annotated[Diagnose | Abstain, Field(discriminator="ac
 def benchmark():
     raise LabError("BENCHMARK_UNAVAILABLE", "No verified benchmark results are available.", 503)
 
+education.state.lab = lab
+education.add_exception_handler(LabError, lab_error)
+education.add_exception_handler(RequestValidationError, invalid)
 app.mount(PREFIX, education)

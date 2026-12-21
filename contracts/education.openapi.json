@@ -28,10 +28,105 @@
           }
         }
       }
+    },
+    "/sessions/{session_id}/measurement-options": {
+      "get": {
+        "summary": "Measurement Options",
+        "description": "Available actions in lab order at this revision. Empty after a decision.",
+        "operationId": "measurement_options_sessions__session_id__measurement_options_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "expected_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Expected Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Options"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict. Refresh the session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid session ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Error": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_REQUEST",
+              "SESSION_NOT_FOUND",
+              "REVISION_CONFLICT"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Error"
+      },
       "Measurements": {
         "properties": {
           "M01": {
@@ -102,6 +197,74 @@
           "nominal_signatures"
         ],
         "title": "NominalSignatures"
+      },
+      "Option": {
+        "properties": {
+          "measurement_id": {
+            "type": "string",
+            "enum": [
+              "M01",
+              "M02",
+              "M03",
+              "M04",
+              "M05",
+              "M06"
+            ],
+            "title": "Measurement Id"
+          },
+          "cost": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Cost"
+          },
+          "expected_information_bits": {
+            "type": "number",
+            "title": "Expected Information Bits"
+          },
+          "information_per_cost": {
+            "type": "number",
+            "title": "Information Per Cost"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "measurement_id",
+          "cost",
+          "expected_information_bits",
+          "information_per_cost"
+        ],
+        "title": "Option"
+      },
+      "Options": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "measurement_options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Measurement Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session_id",
+          "revision",
+          "measurement_options"
+        ],
+        "title": "Options"
       },
       "Signature": {
         "properties": {

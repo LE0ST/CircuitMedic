@@ -1,7 +1,9 @@
 """Versioned educational projections. The lab contract remains independent."""
 from typing import Annotated, Literal
 
-from fastapi import FastAPI
+from uuid import UUID
+
+from fastapi import FastAPI, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from circuitmedic import engine
@@ -54,3 +56,43 @@ def nominal_signatures() -> NominalSignatures:
         }))
         for h, row in zip(engine.IDS, engine.MEANS, strict=True)
     ])
+
+
+class Option(Projection):
+    measurement_id: Literal["M01", "M02", "M03", "M04", "M05", "M06"]
+    cost: int = Field(gt=0)
+    expected_information_bits: float
+    information_per_cost: float
+
+
+class Options(Projection):
+    session_id: UUID
+    revision: int = Field(ge=0)
+    measurement_options: list[Option] = Field(max_length=6)
+
+
+class Error(Projection):
+    code: Literal["INVALID_REQUEST", "SESSION_NOT_FOUND", "REVISION_CONFLICT"]
+    message: str
+
+
+@education.middleware("http")
+async def private_session(request, call_next):
+    response = await call_next(request)
+    if "/sessions/" in request.url.path:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@education.get("/sessions/{session_id}/measurement-options", responses={
+    404: {"model": Error, "description": "Session not found"},
+    409: {"model": Error, "description": "Revision conflict. Refresh the session."},
+    422: {"model": Error, "description": "Invalid session ID or revision"},
+})
+def measurement_options(request: Request, session_id: UUID,
+                        expected_revision: Annotated[int, Query(ge=0)]) -> Options:
+    """Available actions in lab order at this revision. Empty after a decision."""
+    session = request.app.state.lab.get(session_id)
+    snapshot = session.measurement_options(expected_revision)
+    return Options(session_id=session_id, revision=snapshot["revision"],
+                   measurement_options=snapshot["measurement_options"])

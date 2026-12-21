@@ -48,19 +48,22 @@ def allowed(guided, used, feasible):
     return (0,2,4) if len(used) == 1 else (4,)
 
 
+def measurement_option(state, i):
+    cost, bits = state.costs[i], state.information[i]
+    return dict(measurement_id=e.ACTIONS[i].id, cost=cost,
+                expected_information_bits=bits, information_per_cost=bits/cost)
+
+
 def recommendation(state, candidates):
     if state.stop or not candidates:
         return None
     i = min(candidates, key=lambda j: (-state.information[j]/state.costs[j],state.costs[j],j))
-    cost, bits = state.costs[i], state.information[i]
     reason = "MAX_INFORMATION_PER_COST"
     if state.groups == (("H1","H2"),) and i >= 3:
         reason = "RESOLVE_R1_R2"
     if state.groups == (("H0","H2"),) and i < 3:
         reason = "RESOLVE_H0_H2"
-    return dict(measurement_id=e.ACTIONS[i].id, cost=cost,
-                expected_information_bits=bits, information_per_cost=bits/cost,
-                reason_code=reason)
+    return dict(**measurement_option(state, i), reason_code=reason)
 
 
 def tutor(status, groups, guided, history, rec, outcome, top):
@@ -101,8 +104,16 @@ class Session:
     lock: Lock = field(default_factory=Lock, repr=False)
     public: dict = field(init=False, repr=False)
 
+    _options: list = field(init=False, repr=False)
+
+    def measurement_options(self, revision):
+        with self.lock:
+            if self.public["revision"] != revision:
+                raise LabError("REVISION_CONFLICT", "Refresh the session before trying again.")
+            return dict(session_id=self.id, revision=revision, measurement_options=self._options)
+
     def __post_init__(self):
-        self.public = self.snapshot(())
+        self.public, self._options = self.snapshot(())
 
     def snapshot(self, used, outcome=None):
         guided = self.mode == "guided"
@@ -125,13 +136,14 @@ class Session:
             m = e.ACTIONS[i]
             history.append(dict(step=step, measurement_id=m.id, node=m.node,
                                 frequency_hz=m.frequency_hz, cost=m.cost, value_v=float(self.readings[i])))
-        return dict(session_id=self.id, revision=len(used)+int(outcome is not None),
+        public = dict(session_id=self.id, revision=len(used)+int(outcome is not None),
                     mode=self.mode, status=status, budget_initial=e.BUDGET,
                     budget_remaining=e.BUDGET-sum(m["cost"] for m in history),
                     posterior=dict(zip(e.IDS,p.tolist())), entropy_bits=e.entropy(p),
                     history=history, available_measurements=[e.ACTIONS[i].id for i in choices],
                     recommendation=rec, ambiguity_groups=[list(g) for g in state.groups],
                     tutor=tutor(status,state.groups,guided,history,rec,outcome,top), outcome=outcome)
+        return public, [measurement_option(state, i) for i in choices]
 
     def check(self, revision):
         if self.public["outcome"]:
@@ -150,7 +162,7 @@ class Session:
             if mid not in self.public["available_measurements"]:
                 raise LabError("MEASUREMENT_NOT_AVAILABLE", "Choose a measurement available in this step.")
             used = (*self.used, i)
-            self.public = self.snapshot(used)
+            self.public, self._options = self.snapshot(used)
             self.used = used
             return self.public
 
@@ -171,7 +183,7 @@ class Session:
                          " Node A alone cannot separate H0 and H2 in the nominal model.")
             outcome = dict(true_hypothesis_id=self.truth, selected_hypothesis_id=selected,
                            is_correct=correct, evidence_sufficient=ready, explanation=text)
-            self.public = self.snapshot(self.used, outcome)
+            self.public, self._options = self.snapshot(self.used, outcome)
             return self.public
 
 
