@@ -20,6 +20,7 @@ import {
   displayNodeLabel,
   formatBits,
   formatFrequencyHz,
+  formatPercent,
   formatReasonCodeLabel,
   formatStatusIcon,
   formatStatusLabel,
@@ -63,6 +64,7 @@ export function App({
   const [selectedNode, setSelectedNode] = useState<NodeId>('VOUT');
   const [selectedFrequencyHz, setSelectedFrequencyHz] = useState<number>(1591.549431);
   const [selectedHypothesis, setSelectedHypothesis] = useState<HypothesisId>('H2');
+  const [stagedBoardHypothesis, setStagedBoardHypothesis] = useState<HypothesisId | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
@@ -84,6 +86,7 @@ export function App({
     async (mode: SessionMode) => {
       setErrorBanner(null);
       setNoticeBanner(null);
+      setStagedBoardHypothesis(null);
       setIsSubmitting(true);
       try {
         const created = await client.createSession({ mode });
@@ -181,6 +184,7 @@ export function App({
       }
       setErrorBanner(null);
       setNoticeBanner(null);
+      setStagedBoardHypothesis(null);
       setIsSubmitting(true);
       try {
         const updated = await client.takeMeasurement(activeSession.session_id, {
@@ -213,27 +217,32 @@ export function App({
     }
   }, [activeSession, catalog, handleMeasure, selectedFrequencyHz, selectedNode]);
 
-  const handleDiagnose = useCallback(async () => {
-    if (!activeSession || isSubmitting) return;
-    setErrorBanner(null);
-    setNoticeBanner(null);
-    setIsSubmitting(true);
-    try {
-      const updated = await client.submitDecision(activeSession.session_id, {
-        action: 'diagnose',
-        hypothesis_id: selectedHypothesis,
-        expected_revision: activeSession.revision,
-      });
-      if (!mountedRef.current) return;
-      setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
-    } catch (err) {
-      if (mountedRef.current) {
-        await handleApiMutationError(err, activeSession.session_id, activeSession.mode);
+  const handleDiagnose = useCallback(
+    async (overrideHypothesis?: HypothesisId) => {
+      if (!activeSession || isSubmitting) return;
+      const targetHypothesis = overrideHypothesis ?? selectedHypothesis;
+      setErrorBanner(null);
+      setNoticeBanner(null);
+      setIsSubmitting(true);
+      try {
+        const updated = await client.submitDecision(activeSession.session_id, {
+          action: 'diagnose',
+          hypothesis_id: targetHypothesis,
+          expected_revision: activeSession.revision,
+        });
+        if (!mountedRef.current) return;
+        setStagedBoardHypothesis(null);
+        setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
+      } catch (err) {
+        if (mountedRef.current) {
+          await handleApiMutationError(err, activeSession.session_id, activeSession.mode);
+        }
+      } finally {
+        if (mountedRef.current) setIsSubmitting(false);
       }
-    } finally {
-      if (mountedRef.current) setIsSubmitting(false);
-    }
-  }, [activeSession, handleApiMutationError, isSubmitting, selectedHypothesis]);
+    },
+    [activeSession, handleApiMutationError, isSubmitting, selectedHypothesis],
+  );
 
   const handleAbstain = useCallback(async () => {
     if (!activeSession || isSubmitting) return;
@@ -247,6 +256,7 @@ export function App({
         expected_revision: activeSession.revision,
       });
       if (!mountedRef.current) return;
+      setStagedBoardHypothesis(null);
       setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
     } catch (err) {
       if (mountedRef.current) {
@@ -257,6 +267,15 @@ export function App({
     }
   }, [activeSession, handleApiMutationError, isSubmitting]);
 
+  const handleStageComponentHypothesis = useCallback(
+    (hypId: HypothesisId) => {
+      if (!activeSession || activeSession.outcome || isSubmitting) return;
+      setSelectedHypothesis(hypId);
+      setStagedBoardHypothesis(hypId);
+    },
+    [activeSession, isSubmitting],
+  );
+
   const handleScenarioChange = (scenario: PracticeFixtureScenario) => {
     setPracticeScenario(scenario);
     if (isFixtureClient) {
@@ -265,8 +284,14 @@ export function App({
     }
   };
 
+  const handleSwitchTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    setStagedBoardHypothesis(null);
+  };
+
   const handleStartFromWelcome = (mode: SessionMode) => {
     setActiveTab(mode);
+    setStagedBoardHypothesis(null);
     setStage('active');
   };
 
@@ -299,6 +324,23 @@ export function App({
   const isFinished =
     activeSession?.status === 'diagnosed' || activeSession?.status === 'abstained';
 
+  const freqColumns = useMemo(() => {
+    if (!catalog) return [];
+    const unique = Array.from(new Set(catalog.measurements.map((m) => m.frequency_hz)));
+    return unique.sort((a, b) => a - b);
+  }, [catalog]);
+
+  const tieSummaryText = useMemo(() => {
+    if (!activeSession || activeSession.ambiguity_groups.length === 0) return null;
+    return activeSession.ambiguity_groups
+      .map((group) =>
+        group
+          .map((id) => `${id} ${formatPercent(activeSession.posterior[id])}`)
+          .join(' ⇄ '),
+      )
+      .join(' · ');
+  }, [activeSession]);
+
   return (
     <div className={`workbench-app ${stage === 'welcome' ? 'is-welcome' : 'is-active'}`}>
       <header className="wb-topbar">
@@ -323,7 +365,7 @@ export function App({
             type="button"
             className={`wb-nav-btn ${activeTab === 'guided' ? 'is-active' : ''}`}
             aria-current={activeTab === 'guided' ? 'page' : undefined}
-            onClick={() => setActiveTab('guided')}
+            onClick={() => handleSwitchTab('guided')}
           >
             Guided Challenge
           </button>
@@ -331,7 +373,7 @@ export function App({
             type="button"
             className={`wb-nav-btn ${activeTab === 'practice' ? 'is-active' : ''}`}
             aria-current={activeTab === 'practice' ? 'page' : undefined}
-            onClick={() => setActiveTab('practice')}
+            onClick={() => handleSwitchTab('practice')}
           >
             Free Practice
           </button>
@@ -339,7 +381,7 @@ export function App({
             type="button"
             className={`wb-nav-btn ${activeTab === 'benchmark' ? 'is-active' : ''}`}
             aria-current={activeTab === 'benchmark' ? 'page' : undefined}
-            onClick={() => setActiveTab('benchmark')}
+            onClick={() => handleSwitchTab('benchmark')}
           >
             Benchmark
           </button>
@@ -443,11 +485,13 @@ export function App({
                       stage={stage}
                       selectedNode={selectedNode}
                       selectedFrequencyHz={selectedFrequencyHz}
+                      stagedHypothesis={stagedBoardHypothesis}
                       isSubmitting={isSubmitting}
                       resetSignal={resetSignal}
                       onSelectNode={handleSelectProbeNode}
                       onSelectFrequency={setSelectedFrequencyHz}
                       onQuickMeasure={handleQuickMeasure}
+                      onStageComponentHypothesis={handleStageComponentHypothesis}
                     />
                   ) : (
                     <div className="wb-schematic-wrap">
@@ -500,15 +544,22 @@ export function App({
                   {stage === 'active' && (
                     <div className="wb-floating-note-row">
                       <div
-                        className={`lab-note ${activeSession.ambiguity_groups.length > 0 ? 'is-ambiguous' : ''}`}
+                        className={`lab-note ${activeSession.ambiguity_groups.length > 0 ? 'is-ambiguous' : ''} ${isFinished ? (activeSession.outcome?.is_correct ? 'is-correct' : activeSession.outcome?.is_correct === false ? 'is-incorrect' : 'is-abstained') : ''}`}
                         role="status"
                         aria-live="polite"
                       >
                         <span className="note-tape" aria-hidden="true" />
-                        <div className="note-kicker">
-                          {activeSession.ambiguity_groups.length > 0
-                            ? 'Assistant Note · Nominal Equivalence'
-                            : 'Lab Note'}
+                        <div className="note-head-line">
+                          <div className="note-kicker">
+                            {activeSession.ambiguity_groups.length > 0
+                              ? 'Assistant Note · Nominal Equivalence'
+                              : isFinished
+                                ? 'Case Summary'
+                                : 'Lab Note'}
+                          </div>
+                          {tieSummaryText && (
+                            <span className="note-tie-chip mono">{tieSummaryText}</span>
+                          )}
                         </div>
                         <h2 className="note-title">{activeSession.tutor.title}</h2>
                         <p className="note-body">{activeSession.tutor.message}</p>
@@ -519,7 +570,7 @@ export function App({
                             {activeSession.ambiguity_groups.map((g) => g.join(' / ')).join('; ')}.{' '}
                             {activeSession.status === 'insufficient_evidence'
                               ? 'Unresolved despite insufficient evidence.'
-                              : 'Distinct from statistical insufficiency under noise.'}
+                              : 'Swapping R1 and R2 leaves Vout identical at every frequency.'}
                           </div>
                         )}
 
@@ -593,31 +644,32 @@ export function App({
                 </div>
               )}
 
-              <div className="dmm-shell">
-                <div className="dmm-head">
-                  <span className="dmm-led-label">
-                    <span className="dmm-led" aria-hidden="true" />
-                    CM-DMM 2026
-                  </span>
+              {/* Streamlined Accessible Instrument & Action Card (3D meter is the hero) */}
+              <section className="card card-compact dock-action-card" aria-label="Measurement controls">
+                <div className="dock-status-top">
                   <span className="mono dmm-status-pill" data-testid="session-status">
                     {formatStatusIcon(activeSession.status)}{' '}
                     {formatStatusLabel(activeSession.status)}
                   </span>
+                  <span className="mono dock-entropy" data-testid="entropy-display">
+                    H = {formatBits(activeSession.entropy_bits)}
+                  </span>
                 </div>
 
                 <div
-                  className={`dmm-lcd ${latestNodeReading && latestNodeReading.value_v < 0 ? 'is-negative' : ''}`}
+                  className={`dock-readout-strip ${latestNodeReading && latestNodeReading.value_v < 0 ? 'is-negative' : ''}`}
+                  aria-live="polite"
                 >
-                  <div className="dmm-lcd-row mono">
-                    <span>{selectedNode === 'A' ? 'TP-A · NODE A' : 'TP-OUT · VOUT'}</span>
+                  <div className="dock-readout-meta mono">
+                    <span>{selectedNode === 'A' ? 'TP-A' : 'TP-OUT'}</span>
                     <span>{formatFrequencyHz(selectedFrequencyHz)}</span>
                   </div>
                   <div
-                    className="dmm-lcd-val mono"
+                    className="dock-readout-val mono"
                     title={
                       latestNodeReading
                         ? `Raw signed reading: ${latestNodeReading.value_v} V`
-                        : undefined
+                        : 'Synced with 3D meter'
                     }
                   >
                     {isSubmitting
@@ -626,13 +678,10 @@ export function App({
                         ? formatVoltageV(latestNodeReading.value_v)
                         : '--- V'}
                   </div>
-                  <div className="dmm-lcd-row mono">
-                    <span>{activeSession.history.length} meas.</span>
-                    <span data-testid="entropy-display">
-                      {formatBits(activeSession.entropy_bits)}
-                    </span>
-                  </div>
                 </div>
+                <p className="dock-meter-caption">
+                  3D meter combines 1 Vrms AC excitation &amp; RMS probe. Select frequency, then measure.
+                </p>
 
                 {!recommended &&
                   activeSession.mode === 'guided' &&
@@ -643,11 +692,10 @@ export function App({
                     </div>
                   )}
 
-                <div className="dmm-label">1. Test Point</div>
-                <div className="dmm-key-row two">
+                <div className="dock-probe-row" role="group" aria-label="Select probe node">
                   <button
                     type="button"
-                    className={`dmm-key ${selectedNode === 'VOUT' ? 'is-selected' : ''}`}
+                    className={`dmm-key probe-mini-btn ${selectedNode === 'VOUT' ? 'is-selected' : ''}`}
                     onClick={() => handleSelectProbeNode('VOUT')}
                     disabled={isSubmitting}
                   >
@@ -655,7 +703,7 @@ export function App({
                   </button>
                   <button
                     type="button"
-                    className={`dmm-key ${selectedNode === 'A' ? 'is-selected' : ''} ${recommendedDef?.node === 'A' ? 'is-rec' : ''}`}
+                    className={`dmm-key probe-mini-btn ${selectedNode === 'A' ? 'is-selected' : ''} ${recommendedDef?.node === 'A' ? 'is-rec' : ''}`}
                     onClick={() => handleSelectProbeNode('A')}
                     disabled={isSubmitting}
                   >
@@ -663,37 +711,68 @@ export function App({
                   </button>
                 </div>
 
-                <div className="dmm-label">2. Measure Frequency</div>
-                <div className="dmm-meas-grid">
-                  {catalog.measurements.map((def) => {
-                    const isUsed = activeSession.history.some((h) => h.measurement_id === def.id);
-                    const isAffordable = def.cost <= activeSession.budget_remaining;
-                    const isAvailable = activeSession.available_measurements.includes(def.id);
-                    const isRec = recommended?.measurement_id === def.id;
-                    const canClick =
-                      !isFinished && !isSubmitting && isAvailable && !isUsed && isAffordable;
-
+                {/* Compact 2×3 Measurement Matrix synced with 3D frequency dial */}
+                <div className="meas-matrix" role="group" aria-label="Frequency measurement matrix">
+                  <div className="matrix-corner" aria-hidden="true" />
+                  {freqColumns.map((freq) => {
+                    const isActiveFreq = Math.abs(selectedFrequencyHz - freq) < 50;
+                    const shortLabel =
+                      freq >= 1000 ? `${(freq / 1000).toFixed(2)}k` : `${freq.toFixed(0)}`;
                     return (
                       <button
-                        key={def.id}
+                        key={freq}
                         type="button"
-                        className={`dmm-key meas-key ${isRec && canClick ? 'is-rec' : ''} ${isUsed ? 'is-used' : ''}`}
-                        disabled={!canClick}
-                        onClick={() => void handleMeasure(def.id)}
-                        data-measurement-id={def.id}
+                        className={`matrix-freq-hdr mono ${isActiveFreq ? 'is-active' : ''}`}
+                        onClick={() => setSelectedFrequencyHz(freq)}
+                        disabled={isSubmitting}
+                        aria-pressed={isActiveFreq}
+                        title={`Tune 3D AC source to ${formatFrequencyHz(freq)} (does not spend credits)`}
+                        data-testid={`freq-select-${shortLabel}`}
                       >
-                        <span className="mono meas-key-top">
-                          <strong>{def.id}</strong>
-                          <span>{isUsed ? 'Used' : isRec ? '★' : `${def.cost} cr`}</span>
-                        </span>
-                        <span className="meas-key-sub">
-                          {displayNodeLabel(def.node)} · {formatFrequencyHz(def.frequency_hz)}
-                        </span>
+                        {shortLabel} Hz
                       </button>
                     );
                   })}
+
+                  {(['VOUT', 'A'] as const).map((node) => (
+                    <div className="matrix-row" key={node}>
+                      <span className="matrix-row-label mono">
+                        {node === 'VOUT' ? 'Vout' : 'Node A'}
+                        <small>{node === 'VOUT' ? '1 cr' : '2 cr'}</small>
+                      </span>
+                      {freqColumns.map((freq) => {
+                        const def = catalog.measurements.find(
+                          (m) => m.node === node && Math.abs(m.frequency_hz - freq) < 1,
+                        );
+                        if (!def) return <span key={freq} />;
+                        const isUsed = activeSession.history.some(
+                          (h) => h.measurement_id === def.id,
+                        );
+                        const isAffordable = def.cost <= activeSession.budget_remaining;
+                        const isAvailable = activeSession.available_measurements.includes(def.id);
+                        const isRec = recommended?.measurement_id === def.id;
+                        const canClick =
+                          !isFinished && !isSubmitting && isAvailable && !isUsed && isAffordable;
+
+                        return (
+                          <button
+                            key={def.id}
+                            type="button"
+                            className={`dmm-key matrix-btn mono ${isRec && canClick ? 'is-rec' : ''} ${isUsed ? 'is-used' : ''}`}
+                            disabled={!canClick}
+                            onClick={() => void handleMeasure(def.id)}
+                            data-measurement-id={def.id}
+                            title={`${def.id}: ${displayNodeLabel(def.node)} @ ${formatFrequencyHz(def.frequency_hz)} (${def.cost} cr)`}
+                          >
+                            {def.id}
+                            {isUsed ? ' ✓' : isRec && canClick ? ' ★' : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
-              </div>
+              </section>
 
               <PosteriorPanel catalog={catalog} session={activeSession} />
 
@@ -701,8 +780,16 @@ export function App({
                 catalog={catalog}
                 session={activeSession}
                 selectedHypothesis={selectedHypothesis}
-                onSelectHypothesis={setSelectedHypothesis}
+                stagedBoardHypothesis={stagedBoardHypothesis}
+                onSelectHypothesis={(hypId) => {
+                  setSelectedHypothesis(hypId);
+                  setStagedBoardHypothesis(null);
+                }}
                 onDiagnose={() => void handleDiagnose()}
+                onConfirmBoardDiagnose={() =>
+                  void handleDiagnose(stagedBoardHypothesis ?? selectedHypothesis)
+                }
+                onCancelBoardSelection={() => setStagedBoardHypothesis(null)}
                 onAbstain={() => void handleAbstain()}
                 onNewSession={() => void startSession(activeSession.mode)}
                 isSubmitting={isSubmitting}

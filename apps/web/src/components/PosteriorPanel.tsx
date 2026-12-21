@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CatalogResponse, HypothesisId, SessionState } from '../types/api';
 import { formatPercent } from '../utils/format';
 
@@ -7,6 +8,8 @@ export interface PosteriorPanelProps {
 }
 
 export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
+  const [showAllGuided, setShowAllGuided] = useState(false);
+
   const threshold = catalog.diagnosis_threshold;
   const thresholdPct = Math.max(0, Math.min(100, threshold * 100));
 
@@ -25,18 +28,34 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
     }
   }
 
+  const isGuidedCompact = session.mode === 'guided' && !showAllGuided;
+  const visibleHypotheses = isGuidedCompact
+    ? catalog.hypotheses.filter((h) => h.id === 'H1' || h.id === 'H2')
+    : catalog.hypotheses;
+  const hiddenZeroCount = catalog.hypotheses.length - visibleHypotheses.length;
+
   return (
-    <section className="card" aria-labelledby="posterior-heading">
+    <section className="card card-compact" aria-labelledby="posterior-heading">
       <div className="card-header">
-        <div>
+        <div className="posterior-head-left">
           <h2 id="posterior-heading" className="card-title">
             Hypothesis Posterior
           </h2>
-          <p className="card-subtitle">
-            Nominal Bayesian belief across H0–H4 with catalog diagnosis threshold at{' '}
-            <strong className="mono">{formatPercent(threshold)}</strong>.
-          </p>
+          {ambiguousSet.size >= 2 && (
+            <span className="badge badge-ambiguous">⇄ Tied</span>
+          )}
         </div>
+        {session.mode === 'guided' && (
+          <button
+            type="button"
+            className="text-toggle-btn"
+            onClick={() => setShowAllGuided((prev) => !prev)}
+            data-testid="toggle-all-hypotheses"
+            aria-expanded={showAllGuided}
+          >
+            {showAllGuided ? 'Focus H1 / H2' : `Show all 5 (+${hiddenZeroCount} = 0%)`}
+          </button>
+        )}
       </div>
 
       <div className="posterior-list" data-testid="posterior-chart">
@@ -56,7 +75,7 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
           <div className="posterior-pct-spacer" />
         </div>
 
-        {catalog.hypotheses.map((hypothesis) => {
+        {visibleHypotheses.map((hypothesis, idx) => {
           const probability = session.posterior[hypothesis.id];
           const widthPct = Math.max(0, Math.min(100, probability * 100));
           const isAmbiguous = ambiguousSet.has(hypothesis.id);
@@ -71,25 +90,29 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
               data-hypothesis-row={hypothesis.id}
             >
               <div className="posterior-meta">
-                <span className="hypothesis-id mono">{hypothesis.id}</span>
-                <span className="hypothesis-label">{hypothesis.label}</span>
-                <div className="hypothesis-badges">
-                  {meetsThreshold && <span className="badge badge-ready">≥ Threshold</span>}
-                  {!meetsThreshold && isAmbiguous && (
-                    <span className="badge badge-ambiguous">⇄ Nominal equivalence</span>
-                  )}
-                  {!meetsThreshold && !isAmbiguous && isLeading && (
-                    <span className="badge badge-leading">Leading</span>
-                  )}
-                  {isExcludedGuided && <span className="badge badge-muted">Prior = 0 (Guided)</span>}
-                </div>
+                <span className="posterior-id-line">
+                  <span className="hypothesis-id mono">{hypothesis.id}</span>
+                  <span className="hypothesis-label">{hypothesis.label}</span>
+                </span>
+                {(meetsThreshold || isAmbiguous || isLeading || isExcludedGuided) && (
+                  <div className="hypothesis-badges">
+                    {meetsThreshold && <span className="badge badge-ready">≥ Threshold</span>}
+                    {!meetsThreshold && isAmbiguous && (
+                      <span className="badge badge-ambiguous">Nominal tie</span>
+                    )}
+                    {!meetsThreshold && !isAmbiguous && isLeading && (
+                      <span className="badge badge-leading">Leading</span>
+                    )}
+                    {isExcludedGuided && <span className="badge badge-muted">Prior 0</span>}
+                  </div>
+                )}
               </div>
 
               <div className="posterior-track" aria-hidden="true">
                 <div
                   className="threshold-line"
                   style={{ left: `${thresholdPct}%` }}
-                  data-testid={hypothesis.id === 'H0' ? 'threshold-line' : undefined}
+                  data-testid={idx === 0 ? 'threshold-line' : undefined}
                 />
                 <div
                   className={`posterior-bar ${meetsThreshold ? 'bar-ready' : isAmbiguous ? 'bar-ambiguous' : 'bar-default'}`}
