@@ -1324,6 +1324,51 @@ summary:focus-visible,
   color: var(--danger);
 }
 
+.meas-utility {
+  color: var(--investigate);
+  font-weight: 500;
+}
+
+.meas-options-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.guided-options-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--investigate) 28%, var(--line));
+}
+
+.guided-options-caption {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.guided-options-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guided-options-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+
 /* Possible Faults (Posterior bars) */
 .posterior-head-left {
   display: inline-flex;

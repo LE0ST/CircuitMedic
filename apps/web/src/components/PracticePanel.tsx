@@ -5,10 +5,16 @@ import type {
   MeasurementId,
   SessionState,
 } from '../types/api';
-import type { NominalSignaturesResponse, NominalSignaturesStatus } from '../types/education';
+import type {
+  MeasurementOption,
+  MeasurementOptionsStatus,
+  NominalSignaturesResponse,
+  NominalSignaturesStatus,
+} from '../types/education';
 import {
   displayNodeLabel,
   formatBits,
+  formatExpectedPerCredit,
   formatFrequencyHz,
   formatReasonCodeLabel,
   formatStatusLabel,
@@ -25,6 +31,8 @@ export interface PracticePanelProps {
   session: SessionState;
   nominalSignatures: NominalSignaturesResponse | null;
   nominalStatus: NominalSignaturesStatus;
+  measurementOptions?: MeasurementOption[] | null;
+  measurementOptionsStatus?: MeasurementOptionsStatus;
   selectedHypothesis: HypothesisId | null;
   stagedBoardHypothesis: HypothesisId | null;
   isSubmitting: boolean;
@@ -45,6 +53,8 @@ export function PracticePanel({
   session,
   nominalSignatures,
   nominalStatus,
+  measurementOptions = null,
+  measurementOptionsStatus = 'idle',
   selectedHypothesis,
   stagedBoardHypothesis,
   isSubmitting,
@@ -146,7 +156,7 @@ export function PracticePanel({
           <div className="card-title">
             Assistant suggestion
             <span className="pill pill-investigate mono">
-              {formatBits(recommended.information_per_cost)} / cr (exp.)
+              {formatExpectedPerCredit(recommended.information_per_cost)} (exp.)
             </span>
           </div>
           <p style={{ margin: '0 0 4px', fontSize: 12.5, fontWeight: 700 }}>
@@ -174,12 +184,18 @@ export function PracticePanel({
 
       <div className="card">
         <div className="card-title">Available measurements</div>
+        <p className="card-subtitle" style={{ marginBottom: 8 }}>
+          Expected bits and bits / credit are pre-measurement expectations from the server, not
+          information already obtained.
+        </p>
         <MeasurementOptionsList
           catalog={catalog}
           session={session}
           onMeasure={onMeasure}
           isSubmitting={isSubmitting}
           showRecommendationHighlight
+          serverMeasurementOptions={measurementOptions}
+          measurementOptionsStatus={measurementOptionsStatus}
         />
       </div>
 

@@ -19,11 +19,15 @@ import type {
 } from '../types/api';
 import {
   lookupNominalVoltage,
+  type MeasurementOption,
+  type MeasurementOptionsStatus,
   type NominalSignaturesResponse,
   type NominalSignaturesStatus,
 } from '../types/education';
 import {
   displayNodeLabel,
+  formatBits,
+  formatExpectedPerCredit,
   formatFrequencyHz,
   formatReasonCodeLabel,
   formatVoltageV,
@@ -41,6 +45,8 @@ export interface GuidedPanelProps {
   projection: ProjectedPresentation;
   nominalSignatures: NominalSignaturesResponse | null;
   nominalStatus: NominalSignaturesStatus;
+  measurementOptions?: MeasurementOption[] | null;
+  measurementOptionsStatus?: MeasurementOptionsStatus;
   selectedNode: NodeId;
   selectedHypothesis: HypothesisId | null;
   stagedBoardHypothesis: HypothesisId | null;
@@ -71,6 +77,8 @@ export function GuidedPanel({
   projection,
   nominalSignatures,
   nominalStatus,
+  measurementOptions = null,
+  measurementOptionsStatus = 'idle',
   selectedNode,
   selectedHypothesis,
   stagedBoardHypothesis,
@@ -535,8 +543,12 @@ export function GuidedPanel({
             </button>
 
             {guided.showAssistantSuggestion && session.recommendation && recommendedDef && (
-              <div className="card card-investigate" style={{ marginTop: 8, marginBottom: 0 }}>
-                <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.48 }}>
+              <div
+                className="card card-investigate"
+                style={{ marginTop: 8, marginBottom: 0 }}
+                data-testid="guided-suggestion-card"
+              >
+                <p style={{ margin: '0 0 8px', fontSize: 12.5, lineHeight: 1.48 }}>
                   <strong>Strategy:</strong> Probe{' '}
                   <strong>
                     {displayNodeLabel(recommendedDef.node)} ({recommendedDef.id})
@@ -544,8 +556,57 @@ export function GuidedPanel({
                   at {formatFrequencyHz(recommendedDef.frequency_hz)} (
                   {formatReasonCodeLabel(session.recommendation.reason_code)}). Unlike Vout,
                   internal node A sits physically between R1 and R2 so each resistor shifts its
-                  voltage differently.
+                  voltage differently under the nominal model.
                 </p>
+
+                {measurementOptionsStatus === 'ready' &&
+                  measurementOptions &&
+                  measurementOptions.length > 0 && (
+                    <div className="guided-options-box" data-testid="guided-options-list">
+                      <p className="guided-options-caption">
+                        <strong>Expected information before measuring</strong> (computed by the
+                        server — not information already obtained):
+                      </p>
+                      <ul className="guided-options-list">
+                        {measurementOptions.map((opt) => {
+                          const def = catalog.measurements.find((m) => m.id === opt.measurement_id);
+                          const nodeLabel = def ? displayNodeLabel(def.node) : opt.measurement_id;
+                          const freqLabel = def ? formatFrequencyHz(def.frequency_hz) : '';
+                          return (
+                            <li
+                              key={opt.measurement_id}
+                              className="guided-options-item mono"
+                              data-testid={`guided-option-${opt.measurement_id}`}
+                            >
+                              <span>
+                                {opt.measurement_id} ({nodeLabel}
+                                {freqLabel ? ` · ${freqLabel}` : ''}) · {opt.cost} cr
+                              </span>
+                              <span>
+                                {formatBits(opt.expected_information_bits)} ·{' '}
+                                {formatExpectedPerCredit(opt.information_per_cost)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                {measurementOptionsStatus === 'loading' && (
+                  <p style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                    Loading server-computed expected utilities…
+                  </p>
+                )}
+
+                {measurementOptionsStatus === 'unavailable' && (
+                  <p
+                    style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--ink-muted)' }}
+                    data-testid="guided-options-unavailable"
+                  >
+                    Expected measurement utilities are currently unavailable from the server.
+                  </p>
+                )}
               </div>
             )}
           </div>

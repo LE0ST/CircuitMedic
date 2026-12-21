@@ -25,19 +25,39 @@ export interface NominalSignaturesResponse {
 
 export type NominalSignaturesStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
 
+export type MeasurementOptionsStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
+
+export type EducationErrorCode = 'INVALID_REQUEST' | 'SESSION_NOT_FOUND' | 'REVISION_CONFLICT';
+
+export interface MeasurementOption {
+  measurement_id: MeasurementId;
+  cost: number;
+  expected_information_bits: number;
+  information_per_cost: number;
+}
+
+export interface MeasurementOptionsResponse {
+  session_id: string;
+  revision: number;
+  measurement_options: MeasurementOption[];
+}
+
 export class EducationApiError extends Error {
   public readonly status: number | null;
   public readonly reason: 'HTTP_ERROR' | 'INVALID_SCHEMA' | 'NETWORK_ERROR';
+  public readonly code: EducationErrorCode | null;
 
   constructor(
     reason: 'HTTP_ERROR' | 'INVALID_SCHEMA' | 'NETWORK_ERROR',
     message: string,
     status: number | null = null,
+    code: EducationErrorCode | null = null,
   ) {
     super(message);
     this.name = 'EducationApiError';
     this.reason = reason;
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -169,4 +189,125 @@ export function lookupNominalVoltage(
   if (!row) return null;
   const value = row.measurements[measurementId];
   return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Strictly validates a measurement-options payload against contracts/education.openapi.json v1.0.0.
+ * Accepts finite signed zero (-0.0) without throwing and preserves raw numeric values.
+ */
+export function parseMeasurementOptionsResponse(raw: unknown): MeasurementOptionsResponse {
+  if (!isPlainObject(raw)) {
+    throw new EducationApiError(
+      'INVALID_SCHEMA',
+      'Measurement options response must be a JSON object.',
+    );
+  }
+
+  const rootKeys = Object.keys(raw);
+  if (
+    rootKeys.some(
+      (k) => k !== 'session_id' && k !== 'revision' && k !== 'measurement_options',
+    )
+  ) {
+    throw new EducationApiError(
+      'INVALID_SCHEMA',
+      'Measurement options response contains unexpected properties.',
+    );
+  }
+
+  const sessionId = raw.session_id;
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0) {
+    throw new EducationApiError('INVALID_SCHEMA', 'session_id must be a non-empty string.');
+  }
+
+  const revision = raw.revision;
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) {
+    throw new EducationApiError(
+      'INVALID_SCHEMA',
+      'revision must be a non-negative integer.',
+    );
+  }
+
+  const optionsRaw = raw.measurement_options;
+  if (!Array.isArray(optionsRaw) || optionsRaw.length > EXPECTED_MEASUREMENT_IDS.length) {
+    throw new EducationApiError(
+      'INVALID_SCHEMA',
+      `measurement_options must be an array with at most ${EXPECTED_MEASUREMENT_IDS.length} items.`,
+    );
+  }
+
+  const expectedMeasSet = new Set<string>(EXPECTED_MEASUREMENT_IDS);
+  const seenMeasSet = new Set<string>();
+  const parsedOptions: MeasurementOption[] = [];
+
+  for (const item of optionsRaw) {
+    if (!isPlainObject(item)) {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        'Each measurement option must be a JSON object.',
+      );
+    }
+
+    const keys = Object.keys(item);
+    if (
+      keys.some(
+        (k) =>
+          k !== 'measurement_id' &&
+          k !== 'cost' &&
+          k !== 'expected_information_bits' &&
+          k !== 'information_per_cost',
+      )
+    ) {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        'Measurement option contains unexpected properties.',
+      );
+    }
+
+    const id = item.measurement_id;
+    if (typeof id !== 'string' || !expectedMeasSet.has(id)) {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        `Invalid measurement_id: ${String(id)}.`,
+      );
+    }
+    if (seenMeasSet.has(id)) {
+      throw new EducationApiError('INVALID_SCHEMA', `Duplicate measurement_id: ${id}.`);
+    }
+    seenMeasSet.add(id);
+
+    const cost = item.cost;
+    if (typeof cost !== 'number' || !Number.isInteger(cost) || cost <= 0) {
+      throw new EducationApiError('INVALID_SCHEMA', `cost for ${id} must be a positive integer.`);
+    }
+
+    const eig = item.expected_information_bits;
+    if (typeof eig !== 'number' || !Number.isFinite(eig)) {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        `expected_information_bits for ${id} must be a finite number.`,
+      );
+    }
+
+    const ipc = item.information_per_cost;
+    if (typeof ipc !== 'number' || !Number.isFinite(ipc)) {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        `information_per_cost for ${id} must be a finite number.`,
+      );
+    }
+
+    parsedOptions.push({
+      measurement_id: id as MeasurementId,
+      cost,
+      expected_information_bits: eig,
+      information_per_cost: ipc,
+    });
+  }
+
+  return {
+    session_id: sessionId,
+    revision,
+    measurement_options: parsedOptions,
+  };
 }

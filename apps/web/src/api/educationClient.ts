@@ -4,13 +4,44 @@
 
 import {
   EducationApiError,
+  parseMeasurementOptionsResponse,
   parseNominalSignaturesResponse,
+  type EducationErrorCode,
+  type MeasurementOption,
+  type MeasurementOptionsResponse,
   type NominalSignaturesResponse,
 } from '../types/education';
 
 export interface EducationApiClient {
   readonly mode: 'api' | 'fixture';
   getNominalSignatures(): Promise<NominalSignaturesResponse>;
+  getMeasurementOptions(
+    sessionId: string,
+    expectedRevision: number,
+  ): Promise<MeasurementOptionsResponse>;
+}
+
+const KNOWN_ERROR_CODES = new Set<string>([
+  'INVALID_REQUEST',
+  'SESSION_NOT_FOUND',
+  'REVISION_CONFLICT',
+]);
+
+async function parseEducationHttpError(response: Response): Promise<EducationApiError> {
+  let code: EducationErrorCode | null = null;
+  let message = `Education request failed with HTTP ${response.status}.`;
+  try {
+    const body = (await response.json()) as { code?: unknown; message?: unknown };
+    if (body && typeof body.code === 'string' && KNOWN_ERROR_CODES.has(body.code)) {
+      code = body.code as EducationErrorCode;
+    }
+    if (body && typeof body.message === 'string' && body.message.trim().length > 0) {
+      message = body.message;
+    }
+  } catch {
+    // Keep fallback HTTP error message when body is not JSON.
+  }
+  return new EducationApiError('HTTP_ERROR', message, response.status, code);
 }
 
 export class HttpEducationApiClient implements EducationApiClient {
@@ -37,11 +68,7 @@ export class HttpEducationApiClient implements EducationApiClient {
     }
 
     if (!response.ok) {
-      throw new EducationApiError(
-        'HTTP_ERROR',
-        `Nominal signatures request failed with HTTP ${response.status}.`,
-        response.status,
-      );
+      throw await parseEducationHttpError(response);
     }
 
     let raw: unknown;
@@ -56,6 +83,43 @@ export class HttpEducationApiClient implements EducationApiClient {
     }
 
     return parseNominalSignaturesResponse(raw);
+  }
+
+  async getMeasurementOptions(
+    sessionId: string,
+    expectedRevision: number,
+  ): Promise<MeasurementOptionsResponse> {
+    let response: Response;
+    const url = `${this.baseUrl}/api/education/v1/sessions/${encodeURIComponent(sessionId)}/measurement-options?expected_revision=${encodeURIComponent(String(expectedRevision))}`;
+    try {
+      response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+        },
+      });
+    } catch (err) {
+      throw new EducationApiError(
+        'NETWORK_ERROR',
+        err instanceof Error ? err.message : 'Unable to reach measurement options endpoint.',
+      );
+    }
+
+    if (!response.ok) {
+      throw await parseEducationHttpError(response);
+    }
+
+    let raw: unknown;
+    try {
+      raw = await response.json();
+    } catch {
+      throw new EducationApiError(
+        'INVALID_SCHEMA',
+        'Measurement options endpoint returned invalid JSON.',
+        response.status,
+      );
+    }
+
+    return parseMeasurementOptionsResponse(raw);
   }
 }
 
@@ -123,12 +187,29 @@ export const TEST_NOMINAL_SIGNATURES_FIXTURE: NominalSignaturesResponse = {
   ],
 };
 
+export const TEST_MEASUREMENT_OPTIONS_FIXTURE: MeasurementOption[] = [
+  { measurement_id: 'M01', cost: 1, expected_information_bits: -0.0, information_per_cost: -0.0 },
+  { measurement_id: 'M03', cost: 1, expected_information_bits: 0.0, information_per_cost: 0.0 },
+  { measurement_id: 'M05', cost: 2, expected_information_bits: 1.0, information_per_cost: 0.5 },
+];
+
 export class FixtureEducationApiClient implements EducationApiClient {
   public readonly mode = 'fixture' as const;
   private readonly payload: NominalSignaturesResponse;
+  private readonly optionsProvider?: (
+    sessionId: string,
+    expectedRevision: number,
+  ) => Promise<MeasurementOptionsResponse> | MeasurementOptionsResponse;
 
-  constructor(payload: NominalSignaturesResponse = TEST_NOMINAL_SIGNATURES_FIXTURE) {
+  constructor(
+    payload: NominalSignaturesResponse = TEST_NOMINAL_SIGNATURES_FIXTURE,
+    optionsProvider?: (
+      sessionId: string,
+      expectedRevision: number,
+    ) => Promise<MeasurementOptionsResponse> | MeasurementOptionsResponse,
+  ) {
     this.payload = payload;
+    this.optionsProvider = optionsProvider;
   }
 
   async getNominalSignatures(): Promise<NominalSignaturesResponse> {
@@ -138,6 +219,20 @@ export class FixtureEducationApiClient implements EducationApiClient {
         hypothesis_id: row.hypothesis_id,
         measurements: { ...row.measurements },
       })),
+    };
+  }
+
+  async getMeasurementOptions(
+    sessionId: string,
+    expectedRevision: number,
+  ): Promise<MeasurementOptionsResponse> {
+    if (this.optionsProvider) {
+      return this.optionsProvider(sessionId, expectedRevision);
+    }
+    return {
+      session_id: sessionId,
+      revision: expectedRevision,
+      measurement_options: TEST_MEASUREMENT_OPTIONS_FIXTURE.map((o) => ({ ...o })),
     };
   }
 }

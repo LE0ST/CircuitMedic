@@ -32,7 +32,13 @@ import type {
   SessionMode,
   SessionState,
 } from './types/api';
-import type { NominalSignaturesResponse, NominalSignaturesStatus } from './types/education';
+import type {
+  MeasurementOption,
+  MeasurementOptionsStatus,
+  NominalSignaturesResponse,
+  NominalSignaturesStatus,
+} from './types/education';
+import { EducationApiError } from './types/education';
 import { formatFrequencyHz, formatVoltageV } from './utils/format';
 import type { WorkbenchStage } from './workbench3d/sceneTypes';
 
@@ -45,6 +51,20 @@ export interface AppProps {
   initialTab?: 'guided' | 'practice' | 'benchmark';
   initialStage?: WorkbenchStage;
 }
+
+interface SessionOptionsEntry {
+  status: MeasurementOptionsStatus;
+  sessionId: string | null;
+  revision: number | null;
+  options: MeasurementOption[];
+}
+
+const EMPTY_OPTIONS_ENTRY: SessionOptionsEntry = {
+  status: 'idle',
+  sessionId: null,
+  revision: null,
+  options: [],
+};
 
 function createDefaultClient(): LabApiClient {
   if (import.meta.env.VITE_API_MODE === 'api') {
@@ -97,6 +117,10 @@ export function App({
   const [sessionsByMode, setSessionsByMode] = useState<Partial<Record<SessionMode, SessionState>>>(
     {},
   );
+  const [optionsByMode, setOptionsByMode] = useState<Record<SessionMode, SessionOptionsEntry>>({
+    guided: EMPTY_OPTIONS_ENTRY,
+    practice: EMPTY_OPTIONS_ENTRY,
+  });
   const [guidedState, setGuidedState] = useState<GuidedPresentationState>(() =>
     createInitialGuidedPresentationState(),
   );
@@ -116,6 +140,9 @@ export function App({
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
   const requestSeqRef = useRef<Record<SessionMode, number>>({ guided: 0, practice: 0 });
+  const optionsSeqRef = useRef<Record<SessionMode, number>>({ guided: 0, practice: 0 });
+  const sessionsRef = useRef<Partial<Record<SessionMode, SessionState>>>({});
+  sessionsRef.current = sessionsByMode;
   const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -163,6 +190,124 @@ export function App({
     };
   }, [educationClient]);
 
+  const clearMeasurementOptions = useCallback((mode: SessionMode, status: MeasurementOptionsStatus = 'idle') => {
+    optionsSeqRef.current[mode] += 1;
+    setOptionsByMode((prev) => ({
+      ...prev,
+      [mode]: { status, sessionId: null, revision: null, options: [] },
+    }));
+  }, []);
+
+  const fetchMeasurementOptions = useCallback(
+    async (session: SessionState, allowConflictRetry = true) => {
+      const mode = session.mode;
+      const isTerminal =
+        session.outcome !== null ||
+        session.status === 'diagnosed' ||
+        session.status === 'abstained';
+
+      if (isTerminal) {
+        clearMeasurementOptions(mode, 'ready');
+        return;
+      }
+
+      const seq = ++optionsSeqRef.current[mode];
+      const requestedSessionId = session.session_id;
+      const requestedRevision = session.revision;
+
+      setOptionsByMode((prev) => ({
+        ...prev,
+        [mode]: {
+          status: 'loading',
+          sessionId: requestedSessionId,
+          revision: requestedRevision,
+          options: [],
+        },
+      }));
+
+      try {
+        const resp = await educationClient.getMeasurementOptions(
+          requestedSessionId,
+          requestedRevision,
+        );
+        if (!mountedRef.current || optionsSeqRef.current[mode] !== seq) return;
+
+        // Verify exact session_id and revision match against both request and live session.
+        const live = sessionsRef.current[mode];
+        if (
+          resp.session_id !== requestedSessionId ||
+          resp.revision !== requestedRevision ||
+          !live ||
+          live.session_id !== resp.session_id ||
+          live.revision !== resp.revision ||
+          live.outcome !== null
+        ) {
+          return;
+        }
+
+        setOptionsByMode((prev) => ({
+          ...prev,
+          [mode]: {
+            status: 'ready',
+            sessionId: resp.session_id,
+            revision: resp.revision,
+            options: resp.measurement_options,
+          },
+        }));
+      } catch (err) {
+        if (!mountedRef.current || optionsSeqRef.current[mode] !== seq) return;
+
+        if (err instanceof EducationApiError && err.status === 409) {
+          setNoticeBanner(
+            'Session state changed while loading measurement utilities (409). Refetched the latest revision from the server.',
+          );
+          try {
+            const refreshed = await client.getSession(requestedSessionId);
+            if (!mountedRef.current) return;
+            setSessionsByMode((prev) => ({ ...prev, [mode]: refreshed }));
+            if (
+              allowConflictRetry &&
+              refreshed.outcome === null &&
+              refreshed.status !== 'diagnosed' &&
+              refreshed.status !== 'abstained'
+            ) {
+              await fetchMeasurementOptions(refreshed, false);
+            } else {
+              clearMeasurementOptions(mode, 'ready');
+            }
+          } catch (refreshErr) {
+            if (!mountedRef.current) return;
+            if (
+              refreshErr instanceof ApiError &&
+              refreshErr.status === 404 &&
+              refreshErr.code === 'SESSION_NOT_FOUND'
+            ) {
+              setSessionExpiredMode(mode);
+              setNoticeBanner(
+                'This lab session is no longer available on the server. Start a new session to continue.',
+              );
+            }
+            clearMeasurementOptions(mode, 'unavailable');
+          }
+          return;
+        }
+
+        if (err instanceof EducationApiError && err.status === 404) {
+          clearMeasurementOptions(mode, 'unavailable');
+          setSessionExpiredMode(mode);
+          setNoticeBanner(
+            'This lab session is no longer available on the server (404). Start a new session to continue.',
+          );
+          return;
+        }
+
+        // Network error / 5xx / invalid schema: keep lab usable, show honest unavailability.
+        clearMeasurementOptions(mode, 'unavailable');
+      }
+    },
+    [clearMeasurementOptions, client, educationClient],
+  );
+
   const startSession = useCallback(
     async (mode: SessionMode, options?: { resetGuided?: boolean }) => {
       if (inFlightRef.current) return;
@@ -173,6 +318,7 @@ export function App({
       setNoticeBanner(null);
       setSessionExpiredMode(null);
       setStagedBoardHypothesis(null);
+      clearMeasurementOptions(mode, 'idle');
       setIsSubmitting(true);
       try {
         const created = await client.createSession({ mode });
@@ -192,7 +338,7 @@ export function App({
         if (mountedRef.current) setIsSubmitting(false);
       }
     },
-    [catalog?.natural_frequency_hz, client],
+    [catalog?.natural_frequency_hz, clearMeasurementOptions, client],
   );
 
   // Initial bootstrap: load catalog + initial session for active mode.
@@ -449,6 +595,67 @@ export function App({
       guided: guidedState,
     });
   }, [activeSession, catalog, guidedState]);
+
+  // Fetch measurement-options on-demand for Free Practice, and ONLY after voluntary hint in Guided Stage 5.
+  useEffect(() => {
+    if (loading || !activeSession || !projection) return;
+    const isTerminal =
+      activeSession.outcome !== null ||
+      activeSession.status === 'diagnosed' ||
+      activeSession.status === 'abstained';
+
+    if (route === 'practice') {
+      if (isTerminal) {
+        clearMeasurementOptions('practice', 'ready');
+      } else {
+        void fetchMeasurementOptions(activeSession);
+      }
+      return;
+    }
+
+    if (route === 'guided') {
+      const shouldFetchGuided =
+        guidedState.stage === 5 &&
+        !projection.suppressDominantSignals &&
+        guidedState.showAssistantSuggestion &&
+        !isTerminal;
+      if (shouldFetchGuided) {
+        void fetchMeasurementOptions(activeSession);
+      } else {
+        clearMeasurementOptions('guided', 'idle');
+      }
+    }
+  }, [
+    activeSession?.session_id,
+    activeSession?.revision,
+    activeSession?.status,
+    activeSession?.outcome,
+    clearMeasurementOptions,
+    fetchMeasurementOptions,
+    guidedState.showAssistantSuggestion,
+    guidedState.stage,
+    loading,
+    projection?.suppressDominantSignals,
+    route,
+  ]);
+
+  const activeOptionsEntry = optionsByMode[currentMode];
+  const activeMeasurementOptions =
+    activeSession &&
+    activeSession.outcome === null &&
+    activeOptionsEntry.sessionId === activeSession.session_id &&
+    activeOptionsEntry.revision === activeSession.revision
+      ? activeOptionsEntry.options
+      : [];
+  const activeMeasurementOptionsStatus: MeasurementOptionsStatus =
+    activeSession && activeSession.outcome === null
+      ? activeOptionsEntry.sessionId === activeSession.session_id &&
+        activeOptionsEntry.revision === activeSession.revision
+        ? activeOptionsEntry.status
+        : activeOptionsEntry.status === 'unavailable'
+          ? 'unavailable'
+          : 'idle'
+      : 'idle';
 
   const handleStageComponentHypothesis = useCallback(
     (hypId: HypothesisId) => {
@@ -1011,6 +1218,8 @@ export function App({
                 projection={projection}
                 nominalSignatures={nominalSignatures}
                 nominalStatus={nominalStatus}
+                measurementOptions={activeMeasurementOptions}
+                measurementOptionsStatus={activeMeasurementOptionsStatus}
                 selectedNode={selectedNode}
                 selectedHypothesis={selectedHypothesis}
                 stagedBoardHypothesis={stagedBoardHypothesis}
@@ -1083,6 +1292,8 @@ export function App({
                 session={activeSession}
                 nominalSignatures={nominalSignatures}
                 nominalStatus={nominalStatus}
+                measurementOptions={activeMeasurementOptions}
+                measurementOptionsStatus={activeMeasurementOptionsStatus}
                 selectedHypothesis={selectedHypothesis}
                 stagedBoardHypothesis={stagedBoardHypothesis}
                 isSubmitting={isSubmitting}

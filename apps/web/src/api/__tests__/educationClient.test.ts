@@ -6,8 +6,10 @@ import {
 import {
   EducationApiError,
   lookupNominalVoltage,
+  parseMeasurementOptionsResponse,
   parseNominalSignaturesResponse,
 } from '../../types/education';
+import { formatBits, formatExpectedPerCredit } from '../../utils/format';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -112,5 +114,135 @@ describe('education API client & runtime schema validation', () => {
     expect(() =>
       parseNominalSignaturesResponse({ ...base, extra: true }),
     ).toThrow(/unexpected/i);
+  });
+
+  it('validates measurement-options responses including empty arrays and signed -0.0', async () => {
+    const payload = {
+      session_id: '00000000-0000-4000-8000-000000000001',
+      revision: 1,
+      measurement_options: [
+        {
+          measurement_id: 'M01',
+          cost: 1,
+          expected_information_bits: -0.0,
+          information_per_cost: -0.0,
+        },
+        {
+          measurement_id: 'M05',
+          cost: 2,
+          expected_information_bits: 1.0,
+          information_per_cost: 0.5,
+        },
+      ],
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const client = new HttpEducationApiClient('');
+    const parsed = await client.getMeasurementOptions(payload.session_id, 1);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `/api/education/v1/sessions/${payload.session_id}/measurement-options?expected_revision=1`,
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    );
+    expect(parsed.measurement_options).toHaveLength(2);
+    expect(parsed.measurement_options[1].information_per_cost).toBe(0.5);
+
+    // Empty options array is valid (e.g., terminal session or no affordable actions)
+    const emptyParsed = parseMeasurementOptionsResponse({
+      session_id: payload.session_id,
+      revision: 2,
+      measurement_options: [],
+    });
+    expect(emptyParsed.measurement_options).toEqual([]);
+
+    // Reject malformed payloads
+    expect(() =>
+      parseMeasurementOptionsResponse({ ...payload, revision: -1 }),
+    ).toThrow(/non-negative integer/i);
+    expect(() =>
+      parseMeasurementOptionsResponse({ ...payload, extra: true }),
+    ).toThrow(/unexpected/i);
+    expect(() =>
+      parseMeasurementOptionsResponse({
+        ...payload,
+        measurement_options: [
+          {
+            measurement_id: 'M01',
+            cost: 0,
+            expected_information_bits: 0,
+            information_per_cost: 0,
+          },
+        ],
+      }),
+    ).toThrow(/positive integer/i);
+    expect(() =>
+      parseMeasurementOptionsResponse({
+        ...payload,
+        measurement_options: [
+          payload.measurement_options[0],
+          payload.measurement_options[0],
+        ],
+      }),
+    ).toThrow(/Duplicate measurement_id/i);
+    expect(() =>
+      parseMeasurementOptionsResponse({
+        ...payload,
+        measurement_options: [
+          {
+            measurement_id: 'M02',
+            cost: 1,
+            expected_information_bits: Number.NaN,
+            information_per_cost: 0,
+          },
+        ],
+      }),
+    ).toThrow(/finite/i);
+  });
+
+  it('parses HTTP 409/404 education error codes and network errors cleanly without fallback', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ code: 'REVISION_CONFLICT', message: 'Stale revision.' }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ code: 'SESSION_NOT_FOUND', message: 'Missing session.' }),
+          { status: 404, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError('Offline'));
+
+    const client = new HttpEducationApiClient('');
+    await expect(client.getMeasurementOptions('abc', 0)).rejects.toMatchObject({
+      reason: 'HTTP_ERROR',
+      status: 409,
+      code: 'REVISION_CONFLICT',
+    });
+    await expect(client.getMeasurementOptions('abc', 0)).rejects.toMatchObject({
+      reason: 'HTTP_ERROR',
+      status: 404,
+      code: 'SESSION_NOT_FOUND',
+    });
+    await expect(client.getMeasurementOptions('abc', 0)).rejects.toMatchObject({
+      reason: 'NETWORK_ERROR',
+      status: null,
+    });
+  });
+
+  it('formats signed -0.0 visually as 0.000 bits and 0.000 bits / cr', () => {
+    expect(formatBits(-0.0)).toBe('0.000 bits');
+    expect(formatBits(-1e-9)).toBe('0.000 bits');
+    expect(formatExpectedPerCredit(-0.0)).toBe('0.000 bits / cr');
+    expect(formatExpectedPerCredit(-0.0001)).toBe('0.000 bits / cr');
+    expect(formatExpectedPerCredit(0.5)).toBe('0.500 bits / cr');
   });
 });

@@ -49,8 +49,20 @@ export function formatPercent(probability: number): string {
   return `${(probability * 100).toFixed(1)}%`;
 }
 
+export function normalizeNegativeZeroForDisplay(value: number, decimals = 3): number {
+  if (!Number.isFinite(value)) return value;
+  const rounded = Number(value.toFixed(decimals));
+  return Object.is(rounded, -0) || rounded === 0 ? 0 : value;
+}
+
 export function formatBits(bits: number): string {
-  return `${bits.toFixed(3)} bits`;
+  const safe = normalizeNegativeZeroForDisplay(bits, 3);
+  return `${safe.toFixed(3)} bits`;
+}
+
+export function formatExpectedPerCredit(bitsPerCredit: number): string {
+  const safe = normalizeNegativeZeroForDisplay(bitsPerCredit, 3);
+  return `${safe.toFixed(3)} bits / cr`;
 }
 
 export function formatStatusLabel(status: SessionStatus): string {
