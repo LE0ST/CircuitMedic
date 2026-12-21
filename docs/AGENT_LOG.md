@@ -1,5 +1,6 @@
 # Engineering log
 ## Codex
+2026-12-21 PET 3C-0..2. Base 4fc9447, ecd5626. Mounted apps/api/education.py from main.py, added contracts/education.openapi.json and tests/test_education_api.py. Locked sync and pytest 99 passed. Restored main.py line endings for minimal product diff. Candidate 86711c4 unchanged.
 M0 contract tests/test_contract.py passed (1). Freeze A established. Worktrees CircuitMedic-{codex,antigravity,grok} from this revision.
 2026-12-20 PET M0 initialized local foundation, docs, uv lock and contracts. Research unchanged. No remote.
 M1/M2 local core 2026-12-20 PET. src/circuitmedic/{physics,engine}.py and tests/test_{physics,engine}.py. Local KCL check on 200 frequencies per state passed. Equal-capacitor exact cancellation fixed 1.42e-14 posterior drift. External Grok PHY-09 review pending.
