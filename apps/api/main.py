@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from apps.api.education import PREFIX, education
 from circuitmedic.lab import Lab, LabError, catalog
 
 CONTRACT = json.loads((Path(__file__).resolve().parents[2] / "contracts/openapi.json").read_text())
@@ -87,3 +88,5 @@ def decide(id: UUID, body: Annotated[Diagnose | Abstain, Field(discriminator="ac
 @app.get("/api/v1/benchmark")
 def benchmark():
     raise LabError("BENCHMARK_UNAVAILABLE", "No verified benchmark results are available.", 503)
+
+app.mount(PREFIX, education)

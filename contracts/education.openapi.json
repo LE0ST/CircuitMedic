@@ -1,0 +1,133 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CircuitMedic Education API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/education/v1"
+    }
+  ],
+  "paths": {
+    "/nominal-signatures": {
+      "get": {
+        "summary": "Nominal Signatures",
+        "description": "One row per hypothesis. Independent of all lab sessions.",
+        "operationId": "nominal_signatures_nominal_signatures_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NominalSignatures"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Measurements": {
+        "properties": {
+          "M01": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M01"
+          },
+          "M02": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M02"
+          },
+          "M03": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M03"
+          },
+          "M04": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M04"
+          },
+          "M05": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M05"
+          },
+          "M06": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "M06"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "M01",
+          "M02",
+          "M03",
+          "M04",
+          "M05",
+          "M06"
+        ],
+        "title": "Measurements",
+        "description": "Nominal RMS magnitudes in volts, keyed by catalog measurement ID."
+      },
+      "NominalSignatures": {
+        "properties": {
+          "input_voltage_rms_v": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Input Voltage Rms V"
+          },
+          "nominal_signatures": {
+            "items": {
+              "$ref": "#/components/schemas/Signature"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 5,
+            "title": "Nominal Signatures"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input_voltage_rms_v",
+          "nominal_signatures"
+        ],
+        "title": "NominalSignatures"
+      },
+      "Signature": {
+        "properties": {
+          "hypothesis_id": {
+            "type": "string",
+            "enum": [
+              "H0",
+              "H1",
+              "H2",
+              "H3",
+              "H4"
+            ],
+            "title": "Hypothesis Id"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/Measurements"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hypothesis_id",
+          "measurements"
+        ],
+        "title": "Signature"
+      }
+    }
+  }
+}
