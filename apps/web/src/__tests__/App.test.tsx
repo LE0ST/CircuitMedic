@@ -249,4 +249,56 @@ describe('App integration flows', () => {
     await user.click(screen.getByTestId('view-3d-btn'));
     expect(await screen.findByTestId('webgl-fallback')).toBeInTheDocument();
   });
+
+  it('focuses H1/H2 in Guided mode and lets the user expand all 5 hypotheses', async () => {
+    const user = userEvent.setup();
+    render(<App client={new FixtureLabApiClient()} />);
+
+    await screen.findByTestId('posterior-chart');
+    const chart = screen.getByTestId('posterior-chart');
+    expect(within(chart).getByText('H1')).toBeInTheDocument();
+    expect(within(chart).getByText('H2')).toBeInTheDocument();
+    expect(within(chart).queryByText('H0')).not.toBeInTheDocument();
+    expect(within(chart).queryByText('H3')).not.toBeInTheDocument();
+
+    const toggleBtn = screen.getByTestId('toggle-all-hypotheses');
+    await user.click(toggleBtn);
+    expect(within(chart).getByText('H0')).toBeInTheDocument();
+    expect(within(chart).getByText('H3')).toBeInTheDocument();
+    expect(within(chart).getByText('H4')).toBeInTheDocument();
+
+    await user.click(toggleBtn);
+    expect(within(chart).queryByText('H0')).not.toBeInTheDocument();
+  });
+
+  it('differentiates incorrect diagnosis and displays printed nominal vs revealed actual value', async () => {
+    const user = userEvent.setup();
+    render(<App client={new FixtureLabApiClient()} />);
+
+    await screen.findByTestId('session-status');
+    await user.selectOptions(screen.getByLabelText(/Select hypothesis/i), 'H1');
+    await user.click(screen.getByTestId('diagnose-btn'));
+
+    const outcome = await screen.findByTestId('outcome-panel');
+    expect(outcome).toHaveTextContent('Incorrect Diagnosis');
+    expect(outcome).toHaveTextContent('Printed nominal:');
+    expect(outcome).toHaveTextContent('10 kΩ');
+    expect(outcome).toHaveTextContent('Revealed actual:');
+    expect(outcome).toHaveTextContent('20 kΩ');
+    expect(outcome).toHaveTextContent('H2');
+  });
+
+  it('lets the user tune excitation frequency without spending credits or taking a measurement', async () => {
+    const user = userEvent.setup();
+    render(<App client={new FixtureLabApiClient()} />);
+
+    await screen.findByTestId('budget-display');
+    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
+
+    await user.click(screen.getByTestId('freq-select-500'));
+    await user.click(screen.getByTestId('freq-select-5.00k'));
+
+    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
+    expect(screen.getByText(/No readings yet/i)).toBeInTheDocument();
+  });
 });
