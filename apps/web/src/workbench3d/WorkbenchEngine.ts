@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { GraphicsQuality, ResolvedGraphicsQuality } from '../preferences/preferences';
 import type { ResolvedTheme } from '../theme/theme';
 import type { NodeId } from '../types/api';
 import { buildMultimeterAndProbe, type MultimeterHandle } from './multimeterBuilder';
@@ -32,6 +33,7 @@ export interface WorkbenchEngineCallbacks {
   onQuickMeasure?: () => void;
   onSelectComponent?: (partId: DiagnosableComponentId) => void;
   onMetrics?: (metrics: Workbench3DMetrics) => void;
+  onResolvedQualityChange?: (quality: ResolvedGraphicsQuality) => void;
 }
 
 const CAMERA_ACTIVE_TARGET = new THREE.Vector3(-0.08, 0.25, 0.15);
@@ -82,6 +84,59 @@ const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
   },
 };
 
+interface QualityProfileConfig {
+  maxDpr: number;
+  shadows: boolean;
+  shadowMapSize: number;
+  ibl: boolean;
+  fillLight: boolean;
+  idlePulseMs: number;
+  hemiBoost: number;
+  keyBoost: number;
+}
+
+const QUALITY_PROFILES: Record<ResolvedGraphicsQuality, QualityProfileConfig> = {
+  quality: {
+    maxDpr: 1.5,
+    shadows: true,
+    shadowMapSize: 1024,
+    ibl: true,
+    fillLight: true,
+    idlePulseMs: 40,
+    hemiBoost: 0,
+    keyBoost: 0,
+  },
+  balanced: {
+    maxDpr: 1.15,
+    shadows: true,
+    shadowMapSize: 512,
+    ibl: true,
+    fillLight: true,
+    idlePulseMs: 80,
+    hemiBoost: 0,
+    keyBoost: 0,
+  },
+  performance: {
+    maxDpr: 0.85,
+    shadows: false,
+    shadowMapSize: 512,
+    ibl: false,
+    fillLight: false,
+    idlePulseMs: 0,
+    hemiBoost: 0.28,
+    keyBoost: 0.25,
+  },
+};
+
+function pickInitialAutoQuality(): ResolvedGraphicsQuality {
+  if (typeof window === 'undefined') {
+    return 'balanced';
+  }
+  const dpr = window.devicePixelRatio || 1;
+  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency ?? 4) : 4;
+  return dpr >= 1.25 && cores >= 6 ? 'quality' : 'balanced';
+}
+
 const PROBE_REST_POS = new THREE.Vector3(0.55, 0.09, 2.38);
 const CATALOG_FREQS = [500, 1591.549431, 5000] as const;
 
@@ -102,8 +157,10 @@ export class WorkbenchEngine {
   private readonly fog: THREE.Fog;
   private readonly deskGeo: THREE.PlaneGeometry;
   private readonly deskMat: THREE.MeshStandardMaterial;
+  private readonly desk: THREE.Mesh;
   private readonly matGeo: THREE.BoxGeometry;
   private readonly matMat: THREE.MeshStandardMaterial;
+  private readonly matMesh: THREE.Mesh;
   private readonly pcb: PcbHandle;
   private readonly dmm: MultimeterHandle;
 
@@ -115,14 +172,16 @@ export class WorkbenchEngine {
   private snapshot: Workbench3DSnapshot;
   private disposed = false;
   private rafId: number | null = null;
+  private isTicking = false;
   private idlePulseTimer: number | null = null;
-  private resizeTimer: number | null = null;
   private lastSize = { width: 0, height: 0 };
   private lastTime = performance.now();
   private animClock = 0;
 
   private camGoalPos: THREE.Vector3 | null = null;
   private camGoalTarget: THREE.Vector3 | null = null;
+  private currentRightInsetPx = 0;
+  private targetRightInsetPx = 0;
   private probePos = PROBE_REST_POS.clone();
   private probeGoal = PROBE_REST_POS.clone();
   private isDraggingProbe = false;
@@ -134,6 +193,16 @@ export class WorkbenchEngine {
   private userHasOrbited = false;
   private appliedTheme: ResolvedTheme;
   private themeSettled = true;
+
+  // Quality & visual effects state
+  private qualityPref: GraphicsQuality;
+  private resolvedQuality: ResolvedGraphicsQuality;
+  private effectsDisabled: boolean;
+  private shadowsEnabled = true;
+  private idleRenderActive = false;
+  private autoFrameSamples: number[] = [];
+  private autoSwitchCount = 0;
+  private lastAutoSwitchTime = 0;
 
   // Rolling telemetry (pushed to window + callback at ~400ms cadence)
   private frameSamples: number[] = [];
@@ -156,18 +225,27 @@ export class WorkbenchEngine {
     const height = Math.max(container.clientHeight, 240);
     this.lastSize = { width, height };
 
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.qualityPref = initialSnapshot.graphicsQuality ?? 'auto';
+    this.resolvedQuality =
+      this.qualityPref === 'auto' ? pickInitialAutoQuality() : this.qualityPref;
+    this.effectsDisabled = Boolean(initialSnapshot.disableVisualEffects);
+    this.targetRightInsetPx = Math.max(0, initialSnapshot.rightInsetPx ?? 0);
+    this.currentRightInsetPx = this.targetRightInsetPx;
+
+    const initialProfile = QUALITY_PROFILES[this.resolvedQuality];
+    this.shadowsEnabled = initialProfile.shadows && !this.effectsDisabled;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, initialProfile.maxDpr);
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'default',
       alpha: false,
     });
     this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setSize(width, height, false);
+    this.renderer.shadowMap.enabled = this.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = this.shadowsEnabled;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.97;
     this.renderer.domElement.style.display = 'block';
@@ -199,7 +277,11 @@ export class WorkbenchEngine {
     this.scene.environmentIntensity = initialPalette.envIntensity;
 
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, width / height, 0.2, 70);
-    const startCam = this.computeFramedCamera(initialSnapshot.stage, width / height);
+    this.applyCameraViewOffset(width, height);
+    const startCam = this.computeFramedCamera(
+      initialSnapshot.stage,
+      this.getVisibleAspect(width, height),
+    );
     this.camera.position.copy(startCam.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -255,8 +337,9 @@ export class WorkbenchEngine {
     const desk = new THREE.Mesh(this.deskGeo, this.deskMat);
     desk.rotation.x = -Math.PI / 2;
     desk.position.y = -0.025;
-    desk.receiveShadow = true;
-    this.scene.add(desk);
+    desk.receiveShadow = this.shadowsEnabled;
+    this.desk = desk;
+    this.scene.add(this.desk);
 
     this.matTextureLight = createCuttingMatTexture('light');
     this.matTextureDark = createCuttingMatTexture('dark');
@@ -268,8 +351,9 @@ export class WorkbenchEngine {
     });
     const matMesh = new THREE.Mesh(this.matGeo, this.matMat);
     matMesh.position.set(0.15, -0.014, 0.14);
-    matMesh.receiveShadow = true;
-    this.scene.add(matMesh);
+    matMesh.receiveShadow = this.shadowsEnabled;
+    this.matMesh = matMesh;
+    this.scene.add(this.matMesh);
 
     // Assemble PCB + DMM + Probe + Cables
     this.pcb = buildSallenKeyPcb();
@@ -277,6 +361,9 @@ export class WorkbenchEngine {
 
     this.dmm = buildMultimeterAndProbe();
     this.scene.add(this.dmm.group, this.dmm.probeGroup, this.dmm.redCable, this.dmm.blackCable);
+
+    this.applyQualityProfile(this.resolvedQuality, true, false);
+    this.callbacks.onResolvedQualityChange?.(this.resolvedQuality);
 
     this.probeGoal = this.getTargetProbeWorld(initialSnapshot);
     this.probePos.copy(this.probeGoal);
@@ -302,10 +389,114 @@ export class WorkbenchEngine {
     dom.addEventListener('pointerleave', this.handlePointerLeave);
     window.addEventListener('blur', this.handleWindowBlur);
 
-    this.resizeObserver = new ResizeObserver(() => this.scheduleResize());
+    this.resizeObserver = new ResizeObserver(() => this.syncContainerSize(true));
     this.resizeObserver.observe(container);
 
     this.requestRender();
+  }
+
+  private getVisibleAspect(width: number, height: number): number {
+    const visibleWidth = Math.max(320, width - this.targetRightInsetPx);
+    return visibleWidth / Math.max(240, height);
+  }
+
+  private applyCameraViewOffset(width: number, height: number): void {
+    if (this.currentRightInsetPx > 0.5) {
+      this.camera.setViewOffset(width, height, this.currentRightInsetPx / 2, 0, width, height);
+    } else {
+      this.camera.clearViewOffset();
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  private getTargetLightIntensities(theme: ResolvedTheme): {
+    hemi: number;
+    key: number;
+    fill: number;
+    env: number;
+  } {
+    const p = THEME_PALETTES[theme];
+    const profile = QUALITY_PROFILES[this.resolvedQuality];
+    return {
+      hemi: p.hemiIntensity + profile.hemiBoost,
+      key: p.keyIntensity + profile.keyBoost,
+      fill: profile.fillLight ? p.fillIntensity : 0,
+      env: profile.ibl ? p.envIntensity : 0,
+    };
+  }
+
+  private applyQualityProfile(
+    target: ResolvedGraphicsQuality,
+    force = false,
+    notify = true,
+  ): void {
+    const prevResolved = this.resolvedQuality;
+    const prevShadows = this.shadowsEnabled;
+    const profile = QUALITY_PROFILES[target];
+    const nextShadows = profile.shadows && !this.effectsDisabled;
+    const nextDpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+
+    if (
+      !force &&
+      target === prevResolved &&
+      nextShadows === prevShadows &&
+      nextDpr === this.pixelRatio
+    ) {
+      return;
+    }
+
+    this.resolvedQuality = target;
+    this.shadowsEnabled = nextShadows;
+    this.pixelRatio = nextDpr;
+
+    this.renderer.setPixelRatio(this.pixelRatio);
+    if (this.lastSize.width >= 10 && this.lastSize.height >= 10) {
+      this.renderer.setSize(this.lastSize.width, this.lastSize.height, false);
+    }
+
+    this.renderer.shadowMap.enabled = nextShadows;
+    this.keyLight.castShadow = nextShadows;
+    this.desk.receiveShadow = nextShadows;
+    this.matMesh.receiveShadow = nextShadows;
+
+    if (nextShadows) {
+      if (
+        this.keyLight.shadow.mapSize.x !== profile.shadowMapSize ||
+        this.keyLight.shadow.mapSize.y !== profile.shadowMapSize
+      ) {
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+        this.keyLight.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+    } else {
+      this.renderer.shadowMap.needsUpdate = false;
+    }
+
+    if (prevShadows !== nextShadows) {
+      this.deskMat.needsUpdate = true;
+      this.matMat.needsUpdate = true;
+    }
+
+    this.scene.environment = profile.ibl ? this.envRT.texture : null;
+    this.fillLight.visible = profile.fillLight;
+
+    if (this.themeSettled) {
+      const targetLights = this.getTargetLightIntensities(this.appliedTheme);
+      this.hemiLight.intensity = targetLights.hemi;
+      this.keyLight.intensity = targetLights.key;
+      this.fillLight.intensity = targetLights.fill;
+      this.scene.environmentIntensity = targetLights.env;
+    }
+
+    this.pcb.setEffectsEnabled?.(!this.effectsDisabled);
+
+    if (notify && target !== prevResolved) {
+      this.callbacks.onResolvedQualityChange?.(target);
+    }
+    if (notify) {
+      this.pushCurrentMetrics();
+    }
   }
 
   private computeFramedCamera(
@@ -359,17 +550,18 @@ export class WorkbenchEngine {
 
     if (instant) {
       const p = THEME_PALETTES[nextTheme];
+      const lights = this.getTargetLightIntensities(nextTheme);
       (this.scene.background as THREE.Color).copy(p.bg);
       this.fog.color.copy(p.bg);
       this.deskMat.color.copy(p.desk);
       this.hemiLight.color.copy(p.hemiSky);
       this.hemiLight.groundColor.copy(p.hemiGround);
-      this.hemiLight.intensity = p.hemiIntensity;
+      this.hemiLight.intensity = lights.hemi;
       this.keyLight.color.copy(p.keyColor);
-      this.keyLight.intensity = p.keyIntensity;
+      this.keyLight.intensity = lights.key;
       this.fillLight.color.copy(p.fillColor);
-      this.fillLight.intensity = p.fillIntensity;
-      this.scene.environmentIntensity = p.envIntensity;
+      this.fillLight.intensity = lights.fill;
+      this.scene.environmentIntensity = lights.env;
       this.themeSettled = true;
     } else {
       this.themeSettled = false;
@@ -379,6 +571,7 @@ export class WorkbenchEngine {
   private stepThemeLerp(dt: number): boolean {
     if (this.themeSettled) return false;
     const p = THEME_PALETTES[this.appliedTheme];
+    const lights = this.getTargetLightIntensities(this.appliedTheme);
     const k = Math.min(1, dt * 9.5);
     const bg = this.scene.background as THREE.Color;
     bg.lerp(p.bg, k);
@@ -386,14 +579,14 @@ export class WorkbenchEngine {
     this.deskMat.color.lerp(p.desk, k);
     this.hemiLight.color.lerp(p.hemiSky, k);
     this.hemiLight.groundColor.lerp(p.hemiGround, k);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, p.hemiIntensity, k);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, lights.hemi, k);
     this.keyLight.color.lerp(p.keyColor, k);
-    this.keyLight.intensity = THREE.MathUtils.lerp(this.keyLight.intensity, p.keyIntensity, k);
+    this.keyLight.intensity = THREE.MathUtils.lerp(this.keyLight.intensity, lights.key, k);
     this.fillLight.color.lerp(p.fillColor, k);
-    this.fillLight.intensity = THREE.MathUtils.lerp(this.fillLight.intensity, p.fillIntensity, k);
+    this.fillLight.intensity = THREE.MathUtils.lerp(this.fillLight.intensity, lights.fill, k);
     this.scene.environmentIntensity = THREE.MathUtils.lerp(
       this.scene.environmentIntensity,
-      p.envIntensity,
+      lights.env,
       k,
     );
 
@@ -401,8 +594,8 @@ export class WorkbenchEngine {
       Math.abs(bg.r - p.bg.r) +
       Math.abs(bg.g - p.bg.g) +
       Math.abs(bg.b - p.bg.b) +
-      Math.abs(this.hemiLight.intensity - p.hemiIntensity) +
-      Math.abs(this.keyLight.intensity - p.keyIntensity);
+      Math.abs(this.hemiLight.intensity - lights.hemi) +
+      Math.abs(this.keyLight.intensity - lights.key);
     if (diff < 0.004) {
       this.applyThemeTarget(this.appliedTheme, true);
       return false;
@@ -424,7 +617,41 @@ export class WorkbenchEngine {
     this.snapshot = next;
     this.lastSessionId = next.session.session_id;
 
-    const aspect = Math.max(this.lastSize.width, 320) / Math.max(this.lastSize.height, 240);
+    // Graphics quality & visual effects updates (never recreates WebGL context)
+    const nextQualityPref = next.graphicsQuality ?? 'auto';
+    const nextEffectsDisabled = Boolean(next.disableVisualEffects);
+    const qualityPrefChanged = nextQualityPref !== this.qualityPref;
+    const effectsChanged = nextEffectsDisabled !== this.effectsDisabled;
+    this.qualityPref = nextQualityPref;
+    this.effectsDisabled = nextEffectsDisabled;
+
+    if (qualityPrefChanged || effectsChanged) {
+      if (qualityPrefChanged) {
+        this.autoFrameSamples = [];
+        if (nextQualityPref === 'auto') {
+          this.autoSwitchCount = 0;
+          this.lastAutoSwitchTime = performance.now();
+          this.applyQualityProfile(pickInitialAutoQuality(), true, true);
+        } else {
+          this.applyQualityProfile(nextQualityPref, true, true);
+        }
+      } else {
+        this.applyQualityProfile(this.resolvedQuality, true, true);
+      }
+    }
+
+    // Update right inset before computing framing so welcome -> active lands in unobstructed space
+    const nextInset = Math.max(0, next.rightInsetPx ?? 0);
+    const insetChanged = Math.abs(nextInset - this.targetRightInsetPx) > 0.5;
+    if (insetChanged) {
+      this.targetRightInsetPx = nextInset;
+      if (next.reducedMotion) {
+        this.currentRightInsetPx = nextInset;
+        this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
+      }
+    }
+
+    const visibleAspect = this.getVisibleAspect(this.lastSize.width, this.lastSize.height);
 
     // Apply light/dark theme parity cleanly without touching PCB material colors
     const nextTheme = next.theme ?? 'light';
@@ -432,18 +659,21 @@ export class WorkbenchEngine {
       this.applyThemeTarget(nextTheme, Boolean(next.reducedMotion));
     }
 
-    // Smooth camera swoop only on explicit stage transitions or reset after outcome
+    // Smooth camera swoop only on explicit stage transitions, inset changes, or reset after outcome
     if (prevStage === 'welcome' && next.stage === 'active') {
       this.userHasOrbited = false;
-      const framed = this.computeFramedCamera('active', aspect);
+      const framed = this.computeFramedCamera('active', visibleAspect);
       this.transitionCamera(framed.pos, framed.target);
     } else if (prevStage === 'active' && next.stage === 'welcome') {
       this.userHasOrbited = false;
-      const framed = this.computeFramedCamera('welcome', aspect);
+      const framed = this.computeFramedCamera('welcome', visibleAspect);
       this.transitionCamera(framed.pos, framed.target);
     } else if (sessionChanged && prevHadOutcome && next.stage === 'active') {
       this.userHasOrbited = false;
-      const framed = this.computeFramedCamera('active', aspect);
+      const framed = this.computeFramedCamera('active', visibleAspect);
+      this.transitionCamera(framed.pos, framed.target);
+    } else if (insetChanged && !this.userHasOrbited && !this.lastOutcomeKey) {
+      const framed = this.computeFramedCamera(next.stage, visibleAspect);
       this.transitionCamera(framed.pos, framed.target);
     }
 
@@ -476,8 +706,8 @@ export class WorkbenchEngine {
 
   public resetView(): void {
     this.userHasOrbited = false;
-    const aspect = Math.max(this.lastSize.width, 320) / Math.max(this.lastSize.height, 240);
-    const framed = this.computeFramedCamera(this.snapshot.stage, aspect);
+    const visibleAspect = this.getVisibleAspect(this.lastSize.width, this.lastSize.height);
+    const framed = this.computeFramedCamera(this.snapshot.stage, visibleAspect);
     this.transitionCamera(framed.pos, framed.target);
   }
 
@@ -597,11 +827,14 @@ export class WorkbenchEngine {
       contactNode: snap.stage === 'active' ? snap.selectedNode : null,
       guidedHighlight: snap.stage === 'active' ? (snap.guidedHighlight ?? null) : null,
       theme: snap.theme ?? 'light',
+      disableVisualEffects: this.effectsDisabled,
     });
   }
 
   private handleControlChange = () => {
-    this.requestRender();
+    if (!this.isTicking) {
+      this.requestRender();
+    }
   };
 
   private handleUserOrbitStart = () => {
@@ -651,7 +884,9 @@ export class WorkbenchEngine {
 
         this.dmm.probeGroup.position.copy(this.probePos);
         this.dmm.updateRedCable(this.probePos);
-        this.renderer.shadowMap.needsUpdate = true;
+        if (this.shadowsEnabled) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
         this.syncVisualState();
         this.requestRender();
       }
@@ -820,37 +1055,51 @@ export class WorkbenchEngine {
     }
   };
 
-  private scheduleResize(): void {
-    if (this.resizeTimer !== null) {
-      window.clearTimeout(this.resizeTimer);
+  private syncContainerSize(renderImmediately: boolean): boolean {
+    if (this.disposed) return false;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width < 10 || height < 10) {
+      return false;
     }
-    this.resizeTimer = window.setTimeout(() => {
-      this.resizeTimer = null;
-      this.handleResize();
-    }, 80);
-  }
-
-  private handleResize(): void {
-    if (this.disposed) return;
-    const width = Math.max(this.container.clientWidth, 320);
-    const height = Math.max(this.container.clientHeight, 240);
     if (width === this.lastSize.width && height === this.lastSize.height) {
-      return;
+      return false;
     }
+
     this.lastSize = { width, height };
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.applyCameraViewOffset(width, height);
+    this.renderer.setSize(width, height, false);
+
     if (!this.userHasOrbited && !this.lastOutcomeKey) {
-      const framed = this.computeFramedCamera(this.snapshot.stage, width / height);
-      this.camera.position.copy(framed.pos);
-      this.controls.target.copy(framed.target);
-      this.controls.update();
-      this.camGoalPos = null;
-      this.camGoalTarget = null;
+      const visibleAspect = this.getVisibleAspect(width, height);
+      const framed = this.computeFramedCamera(this.snapshot.stage, visibleAspect);
+      if (this.snapshot.reducedMotion) {
+        this.camera.position.copy(framed.pos);
+        this.controls.target.copy(framed.target);
+        this.controls.update();
+        this.camGoalPos = null;
+        this.camGoalTarget = null;
+      } else {
+        this.camGoalPos = framed.pos.clone();
+        this.camGoalTarget = framed.target.clone();
+      }
     }
-    this.renderer.shadowMap.needsUpdate = true;
-    this.requestRender();
+
+    if (this.shadowsEnabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    if (renderImmediately && !this.snapshot.isHidden) {
+      const frameStart = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      const renderMs = performance.now() - frameStart;
+      this.recordMetrics(renderMs, 0, frameStart, false, true);
+      this.requestRender();
+    } else if (!this.snapshot.isHidden) {
+      this.requestRender();
+    }
+    return true;
   }
 
   private requestRender(): void {
@@ -868,91 +1117,134 @@ export class WorkbenchEngine {
     this.rafId = null;
     if (this.disposed || this.snapshot.isHidden) return;
 
-    const rawDt = (now - this.lastTime) / 1000;
-    const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
-    this.lastTime = now;
-    this.animClock += dt;
+    this.isTicking = true;
+    try {
+      this.syncContainerSize(false);
 
-    let activeMotion = false;
-    if (this.stepThemeLerp(dt)) {
-      activeMotion = true;
-    }
+      const rawDt = (now - this.lastTime) / 1000;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
+      this.lastTime = now;
+      this.animClock += dt;
 
-    // Smooth camera preset transition
-    if (this.camGoalPos && this.camGoalTarget) {
-      const k = Math.min(1, dt * 4.8);
-      this.camera.position.lerp(this.camGoalPos, k);
-      this.controls.target.lerp(this.camGoalTarget, k);
-      if (
-        this.camera.position.distanceTo(this.camGoalPos) < 0.02 &&
-        this.controls.target.distanceTo(this.camGoalTarget) < 0.02
-      ) {
-        this.camera.position.copy(this.camGoalPos);
-        this.controls.target.copy(this.camGoalTarget);
-        this.camGoalPos = null;
-        this.camGoalTarget = null;
-      } else {
+      let activeMotion = false;
+      if (this.stepThemeLerp(dt)) {
         activeMotion = true;
       }
-    }
 
-    // Smooth DMM rotary selector dial + frequency button + LED state
-    this.dmm.setControlState(
-      this.snapshot.stage === 'active',
-      this.snapshot.selectedFrequencyHz,
-      dt,
-      this.snapshot.reducedMotion,
-    );
-
-    // Smooth lifted probe arc transition + live cable update
-    if (!this.isDraggingProbe) {
-      const dist = this.probePos.distanceTo(this.probeGoal);
-      if (dist > 0.01) {
+      // Smooth right inset frustum shift (zero-stretch camera offset for side panel)
+      const insetDiff = this.targetRightInsetPx - this.currentRightInsetPx;
+      if (Math.abs(insetDiff) > 0.5) {
         if (this.snapshot.reducedMotion) {
-          this.probePos.copy(this.probeGoal);
+          this.currentRightInsetPx = this.targetRightInsetPx;
         } else {
-          const t = Math.min(1, dt * 7.2);
-          this.probePos.lerp(this.probeGoal, t);
-          if (dist > 0.4) {
-            this.probePos.y += Math.sin(Math.min(Math.PI, dist)) * dt * 2.0;
+          this.currentRightInsetPx = THREE.MathUtils.lerp(
+            this.currentRightInsetPx,
+            this.targetRightInsetPx,
+            Math.min(1, dt * 8.5),
+          );
+          if (Math.abs(this.targetRightInsetPx - this.currentRightInsetPx) <= 0.5) {
+            this.currentRightInsetPx = this.targetRightInsetPx;
+          } else {
+            activeMotion = true;
           }
+        }
+        this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
+      }
+
+      // Smooth camera preset transition
+      if (this.camGoalPos && this.camGoalTarget) {
+        const k = Math.min(1, dt * 4.8);
+        this.camera.position.lerp(this.camGoalPos, k);
+        this.controls.target.lerp(this.camGoalTarget, k);
+        if (
+          this.camera.position.distanceTo(this.camGoalPos) < 0.02 &&
+          this.controls.target.distanceTo(this.camGoalTarget) < 0.02
+        ) {
+          this.camera.position.copy(this.camGoalPos);
+          this.controls.target.copy(this.camGoalTarget);
+          this.camGoalPos = null;
+          this.camGoalTarget = null;
+        } else {
           activeMotion = true;
         }
-        this.dmm.probeGroup.position.copy(this.probePos);
-        this.dmm.updateRedCable(this.probePos);
-        this.renderer.shadowMap.needsUpdate = true;
       }
-    }
 
-    const dampingChanged = this.controls.update();
-    if (dampingChanged) activeMotion = true;
+      // Smooth DMM rotary selector dial + frequency button + LED state
+      this.dmm.setControlState(
+        this.snapshot.stage === 'active',
+        this.snapshot.selectedFrequencyHz,
+        dt,
+        this.snapshot.reducedMotion,
+      );
 
-    const recNode = this.resolveRecommendedNode(this.snapshot);
-    const hasPulse =
-      !this.snapshot.isHidden &&
-      !this.snapshot.reducedMotion &&
-      this.snapshot.stage === 'active' &&
-      !this.snapshot.session.outcome &&
-      (Boolean(recNode) ||
-        this.snapshot.session.ambiguity_groups.length > 0 ||
-        Boolean(this.snapshot.guidedHighlight));
-    if (hasPulse) {
-      this.syncPulseOnly();
-    }
+      // Smooth lifted probe arc transition + live cable update
+      if (!this.isDraggingProbe) {
+        const dist = this.probePos.distanceTo(this.probeGoal);
+        if (dist > 0.01) {
+          let settledNow = false;
+          if (this.snapshot.reducedMotion) {
+            this.probePos.copy(this.probeGoal);
+            settledNow = true;
+          } else {
+            const t = Math.min(1, dt * 7.2);
+            this.probePos.lerp(this.probeGoal, t);
+            if (dist > 0.4) {
+              this.probePos.y += Math.sin(Math.min(Math.PI, dist)) * dt * 2.0;
+            }
+            if (this.probePos.distanceTo(this.probeGoal) <= 0.01) {
+              this.probePos.copy(this.probeGoal);
+              settledNow = true;
+            } else {
+              activeMotion = true;
+            }
+          }
+          this.dmm.probeGroup.position.copy(this.probePos);
+          this.dmm.updateRedCable(this.probePos);
+          if (settledNow && this.shadowsEnabled) {
+            this.renderer.shadowMap.needsUpdate = true;
+          }
+        }
+      }
 
-    const frameStart = performance.now();
-    this.renderer.render(this.scene, this.camera);
-    const renderMs = performance.now() - frameStart;
-    this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
+      const dampingChanged = this.controls.update();
+      if (dampingChanged) activeMotion = true;
 
-    if (activeMotion) {
-      this.rafId = requestAnimationFrame(this.tick);
-    } else if (hasPulse) {
-      // Gentle ~24-30 Hz idle pulse loop keeps low-power CPUs cool
-      this.idlePulseTimer = window.setTimeout(() => {
-        this.idlePulseTimer = null;
-        this.requestRender();
-      }, 40);
+      const recNode = this.resolveRecommendedNode(this.snapshot);
+      const profile = QUALITY_PROFILES[this.resolvedQuality];
+      const hasPulse =
+        !this.snapshot.isHidden &&
+        !this.snapshot.reducedMotion &&
+        !this.effectsDisabled &&
+        profile.idlePulseMs > 0 &&
+        this.snapshot.stage === 'active' &&
+        !this.snapshot.session.outcome &&
+        (Boolean(recNode) ||
+          this.snapshot.session.ambiguity_groups.length > 0 ||
+          Boolean(this.snapshot.guidedHighlight));
+      this.idleRenderActive = hasPulse;
+      if (hasPulse) {
+        this.syncPulseOnly();
+      }
+
+      const frameStart = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      const renderMs = performance.now() - frameStart;
+      this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
+
+      if (activeMotion) {
+        if (this.rafId === null) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      } else if (hasPulse && profile.idlePulseMs > 0) {
+        if (this.rafId === null && this.idlePulseTimer === null) {
+          this.idlePulseTimer = window.setTimeout(() => {
+            this.idlePulseTimer = null;
+            this.requestRender();
+          }, profile.idlePulseMs);
+        }
+      }
+    } finally {
+      this.isTicking = false;
     }
   };
 
@@ -975,7 +1267,48 @@ export class WorkbenchEngine {
       contactNode: this.snapshot.selectedNode,
       guidedHighlight: this.snapshot.stage === 'active' ? (this.snapshot.guidedHighlight ?? null) : null,
       theme: this.snapshot.theme ?? 'light',
+      disableVisualEffects: this.effectsDisabled,
     });
+  }
+
+  private pushCurrentMetrics(): void {
+    const avg =
+      this.frameSamples.length > 0
+        ? this.frameSamples.reduce((a, b) => a + b, 0) / this.frameSamples.length
+        : 16.7;
+    const fps = avg > 0 ? Math.min(60, Math.round(1000 / avg)) : 0;
+    const profile = QUALITY_PROFILES[this.resolvedQuality];
+    const recNode = this.resolveRecommendedNode(this.snapshot);
+    this.idleRenderActive =
+      !this.snapshot.isHidden &&
+      !this.snapshot.reducedMotion &&
+      !this.effectsDisabled &&
+      profile.idlePulseMs > 0 &&
+      this.snapshot.stage === 'active' &&
+      !this.snapshot.session.outcome &&
+      (Boolean(recNode) ||
+        this.snapshot.session.ambiguity_groups.length > 0 ||
+        Boolean(this.snapshot.guidedHighlight));
+
+    const metrics: Workbench3DMetrics = {
+      fps,
+      avgFrameMs: Number(
+        (window.__CIRCUITMEDIC_3D_METRICS__?.avgFrameMs ?? 0).toFixed(2),
+      ),
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      pixelRatio: this.pixelRatio,
+      rendererInfo: this.rendererInfo,
+      renderMode: 'on-demand',
+      resolvedQuality: this.resolvedQuality,
+      bufferWidth: this.renderer.domElement.width,
+      bufferHeight: this.renderer.domElement.height,
+      shadowsEnabled: this.shadowsEnabled,
+      idleRenderActive: this.idleRenderActive,
+    };
+    window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
+    this.lastMetricsPush = performance.now();
+    this.callbacks.onMetrics?.(metrics);
   }
 
   private recordMetrics(
@@ -983,23 +1316,46 @@ export class WorkbenchEngine {
     intervalMs: number,
     now: number,
     isActiveMotion: boolean,
+    forcePush = false,
   ): void {
     // Only sample intervals during continuous motion so on-demand idle pauses do not skew FPS.
     if (isActiveMotion && intervalMs > 4 && intervalMs < 120) {
       this.frameSamples.push(intervalMs);
       if (this.frameSamples.length > 60) this.frameSamples.shift();
+
+      if (this.qualityPref === 'auto') {
+        this.autoFrameSamples.push(intervalMs);
+        if (this.autoFrameSamples.length > 24) this.autoFrameSamples.shift();
+
+        if (
+          this.autoFrameSamples.length >= 24 &&
+          this.autoSwitchCount < 2 &&
+          now - this.lastAutoSwitchTime >= 8000
+        ) {
+          const autoAvg =
+            this.autoFrameSamples.reduce((a, b) => a + b, 0) / this.autoFrameSamples.length;
+          let nextQuality: ResolvedGraphicsQuality | null = null;
+          if (autoAvg > 30 && this.resolvedQuality === 'quality') {
+            nextQuality = 'balanced';
+          } else if (autoAvg > 44 && this.resolvedQuality === 'balanced') {
+            nextQuality = 'performance';
+          } else if (autoAvg < 13 && this.resolvedQuality === 'balanced') {
+            nextQuality = 'quality';
+          }
+          if (nextQuality) {
+            this.autoSwitchCount += 1;
+            this.lastAutoSwitchTime = now;
+            this.autoFrameSamples = [];
+            this.applyQualityProfile(nextQuality, false, true);
+          }
+        }
+      }
     }
     const avg =
       this.frameSamples.length > 0
         ? this.frameSamples.reduce((a, b) => a + b, 0) / this.frameSamples.length
         : Math.max(renderMs, 16.7);
     const fps = avg > 0 ? Math.min(60, Math.round(1000 / avg)) : 0;
-
-    // Gentle adaptive DPR downscale on sustained slow frames
-    if (this.frameSamples.length >= 24 && avg > 36 && this.pixelRatio > 1.0) {
-      this.pixelRatio = 1.0;
-      this.renderer.setPixelRatio(this.pixelRatio);
-    }
 
     const metrics: Workbench3DMetrics = {
       fps,
@@ -1009,10 +1365,15 @@ export class WorkbenchEngine {
       pixelRatio: this.pixelRatio,
       rendererInfo: this.rendererInfo,
       renderMode: 'on-demand',
+      resolvedQuality: this.resolvedQuality,
+      bufferWidth: this.renderer.domElement.width,
+      bufferHeight: this.renderer.domElement.height,
+      shadowsEnabled: this.shadowsEnabled,
+      idleRenderActive: this.idleRenderActive,
     };
     window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
 
-    if (now - this.lastMetricsPush >= 400) {
+    if (forcePush || now - this.lastMetricsPush >= 400) {
       this.lastMetricsPush = now;
       this.callbacks.onMetrics?.(metrics);
     }
@@ -1027,10 +1388,6 @@ export class WorkbenchEngine {
     if (this.idlePulseTimer !== null) {
       window.clearTimeout(this.idlePulseTimer);
       this.idlePulseTimer = null;
-    }
-    if (this.resizeTimer !== null) {
-      window.clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
     }
     this.releaseProbeDrag();
     this.resizeObserver.disconnect();

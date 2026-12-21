@@ -1,3 +1,4 @@
+import type { GraphicsQuality, ResolvedGraphicsQuality } from '../preferences/preferences';
 import type { ResolvedTheme } from '../theme/theme';
 import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../types/api';
 
@@ -15,6 +16,13 @@ export type InspectablePartId =
   | 'NODE_B'
   | 'VIN'
   | 'GND';
+
+export const COMPONENT_FAULT_LABEL: Record<DiagnosableComponentId, string> = {
+  R1: 'R1 doubled',
+  R2: 'R2 doubled',
+  C1: 'C1 doubled',
+  C2: 'C2 doubled',
+};
 
 export const COMPONENT_TO_HYPOTHESIS: Record<DiagnosableComponentId, HypothesisId> = {
   R1: 'H1',
@@ -159,6 +167,9 @@ export interface Workbench3DSnapshot {
   guidedHighlight?: GuidedHighlight;
   theme?: ResolvedTheme;
   isHidden?: boolean;
+  rightInsetPx?: number;
+  graphicsQuality?: GraphicsQuality;
+  disableVisualEffects?: boolean;
 }
 
 export interface Workbench3DMetrics {
@@ -169,6 +180,11 @@ export interface Workbench3DMetrics {
   pixelRatio: number;
   rendererInfo: string;
   renderMode: 'on-demand';
+  resolvedQuality: ResolvedGraphicsQuality;
+  bufferWidth: number;
+  bufferHeight: number;
+  shadowsEnabled: boolean;
+  idleRenderActive: boolean;
 }
 
 export function isDiagnosableComponentId(id: InspectablePartId): id is DiagnosableComponentId {
@@ -194,7 +210,7 @@ export function getHoverPartInfo(
     if (!suppressActionHint) {
       if (isDiagnosableComponentId(partId)) {
         if (allowComponentStaging) {
-          actionHint = `Click to stage ${COMPONENT_TO_HYPOTHESIS[partId]} for diagnosis`;
+          actionHint = `Click to select ${COMPONENT_FAULT_LABEL[partId]} for diagnosis`;
         }
       } else if (partId === 'TP_A' || partId === 'TP_OUT') {
         actionHint = 'Click to move red probe here';

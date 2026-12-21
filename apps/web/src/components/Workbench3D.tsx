@@ -1,4 +1,5 @@
 import { Component, type ReactNode, useEffect, useRef, useState } from 'react';
+import type { GraphicsQuality, ResolvedGraphicsQuality } from '../preferences/preferences';
 import type { ResolvedTheme } from '../theme/theme';
 import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../types/api';
 import {
@@ -56,23 +57,11 @@ export interface Workbench3DProps {
   guidedHighlight?: GuidedHighlight;
   theme?: ResolvedTheme;
   isHidden?: boolean;
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const listener = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener('change', listener);
-    return () => mq.removeEventListener('change', listener);
-  }, []);
-
-  return reduced;
+  rightInsetPx?: number;
+  graphicsQuality?: GraphicsQuality;
+  reduceMotion?: boolean;
+  disableVisualEffects?: boolean;
+  onResolvedQualityChange?: (q: ResolvedGraphicsQuality) => void;
 }
 
 export function Workbench3D({
@@ -95,11 +84,16 @@ export function Workbench3D({
   guidedHighlight = null,
   theme = 'light',
   isHidden = false,
+  rightInsetPx = 0,
+  graphicsQuality = 'auto',
+  reduceMotion = false,
+  disableVisualEffects = false,
+  onResolvedQualityChange,
 }: Workbench3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<WorkbenchEngine | null>(null);
-  const reducedMotion = usePrefersReducedMotion();
+  const lastReportedQualityRef = useRef<ResolvedGraphicsQuality | null>(null);
   const [webglSupported] = useState(() => isWebGLAvailable());
   const [webglFailed, setWebglFailed] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
@@ -110,12 +104,14 @@ export function Workbench3D({
     onSelectFrequency,
     onQuickMeasure,
     onStageComponentHypothesis,
+    onResolvedQualityChange,
   });
   callbacksRef.current = {
     onSelectNode,
     onSelectFrequency,
     onQuickMeasure,
     onStageComponentHypothesis,
+    onResolvedQualityChange,
   };
 
   const latestSnapshotRef = useRef<Workbench3DSnapshot>({
@@ -126,7 +122,7 @@ export function Workbench3D({
     selectedFrequencyHz,
     stagedHypothesis,
     isMeasuring: isSubmitting,
-    reducedMotion,
+    reducedMotion: reduceMotion,
     suppressDominantSignals,
     recommendedNodeOverride,
     dmmStatusOverride,
@@ -134,6 +130,9 @@ export function Workbench3D({
     guidedHighlight,
     theme,
     isHidden,
+    rightInsetPx,
+    graphicsQuality,
+    disableVisualEffects,
   });
   latestSnapshotRef.current = {
     catalog,
@@ -143,7 +142,7 @@ export function Workbench3D({
     selectedFrequencyHz,
     stagedHypothesis,
     isMeasuring: isSubmitting,
-    reducedMotion,
+    reducedMotion: reduceMotion,
     suppressDominantSignals,
     recommendedNodeOverride,
     dmmStatusOverride,
@@ -151,6 +150,9 @@ export function Workbench3D({
     guidedHighlight,
     theme,
     isHidden,
+    rightInsetPx,
+    graphicsQuality,
+    disableVisualEffects,
   };
 
   useEffect(() => {
@@ -162,13 +164,22 @@ export function Workbench3D({
 
     const applyMetrics = (metrics: Workbench3DMetrics) => {
       const el = containerRef.current;
-      if (!el) return;
-      el.dataset.perfFps = String(metrics.fps);
-      el.dataset.perfMs = String(metrics.avgFrameMs);
-      el.dataset.perfCalls = String(metrics.drawCalls);
-      el.dataset.perfTris = String(metrics.triangles);
-      el.dataset.perfDpr = String(metrics.pixelRatio);
-      el.dataset.perfRenderer = metrics.rendererInfo;
+      if (el) {
+        el.dataset.perfFps = String(metrics.fps);
+        el.dataset.perfMs = String(metrics.avgFrameMs);
+        el.dataset.perfCalls = String(metrics.drawCalls);
+        el.dataset.perfTris = String(metrics.triangles);
+        el.dataset.perfDpr = String(metrics.pixelRatio);
+        el.dataset.perfRenderer = metrics.rendererInfo;
+        el.dataset.perfQuality = metrics.resolvedQuality;
+        el.dataset.perfBuf = `${metrics.bufferWidth}x${metrics.bufferHeight}`;
+        el.dataset.perfShadows = String(metrics.shadowsEnabled);
+        el.dataset.perfIdle = String(metrics.idleRenderActive);
+      }
+      if (lastReportedQualityRef.current !== metrics.resolvedQuality) {
+        lastReportedQualityRef.current = metrics.resolvedQuality;
+        callbacksRef.current.onResolvedQualityChange?.(metrics.resolvedQuality);
+      }
     };
 
     void import('../workbench3d/WorkbenchEngine')
@@ -183,6 +194,12 @@ export function Workbench3D({
             callbacksRef.current.onStageComponentHypothesis?.(COMPONENT_TO_HYPOTHESIS[partId]);
           },
           onMetrics: applyMetrics,
+          onResolvedQualityChange: (q) => {
+            if (lastReportedQualityRef.current !== q) {
+              lastReportedQualityRef.current = q;
+              callbacksRef.current.onResolvedQualityChange?.(q);
+            }
+          },
         });
         engineRef.current = instance;
         setEngineReady(true);
@@ -213,7 +230,7 @@ export function Workbench3D({
       selectedFrequencyHz,
       stagedHypothesis,
       isMeasuring: isSubmitting,
-      reducedMotion,
+      reducedMotion: reduceMotion,
       suppressDominantSignals,
       recommendedNodeOverride,
       dmmStatusOverride,
@@ -221,6 +238,9 @@ export function Workbench3D({
       guidedHighlight,
       theme,
       isHidden,
+      rightInsetPx,
+      graphicsQuality,
+      disableVisualEffects,
     });
   }, [
     catalog,
@@ -230,7 +250,7 @@ export function Workbench3D({
     selectedFrequencyHz,
     stagedHypothesis,
     isSubmitting,
-    reducedMotion,
+    reduceMotion,
     suppressDominantSignals,
     recommendedNodeOverride,
     dmmStatusOverride,
@@ -238,6 +258,9 @@ export function Workbench3D({
     guidedHighlight,
     theme,
     isHidden,
+    rightInsetPx,
+    graphicsQuality,
+    disableVisualEffects,
   ]);
 
   useEffect(() => {
@@ -281,9 +304,7 @@ export function Workbench3D({
 
         {stage === 'active' && engineReady && (
           <div className="wb3d-hint" aria-hidden="true">
-            {allowComponentStaging
-              ? 'Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT · Click part to diagnose'
-              : 'Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT'}
+            Drag to rotate · Scroll to zoom · Drag red probe to TP-A or TP-OUT
           </div>
         )}
 

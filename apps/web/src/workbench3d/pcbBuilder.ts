@@ -36,6 +36,7 @@ export interface PcbUpdateParams {
   contactNode: NodeId | null;
   guidedHighlight?: GuidedHighlight;
   theme?: ResolvedTheme;
+  disableVisualEffects?: boolean;
 }
 
 export interface PcbHandle {
@@ -46,6 +47,7 @@ export interface PcbHandle {
   gndClipWorld: THREE.Vector3;
   faultTargetsWorld: Record<DiagnosableComponentId, THREE.Vector3>;
   updateState: (params: PcbUpdateParams) => void;
+  setEffectsEnabled?: (enabled: boolean) => void;
   dispose: () => void;
 }
 
@@ -689,9 +691,24 @@ export function buildSallenKeyPcb(): PcbHandle {
   };
 
   const partMeshes = { R1: r1, R2: r2, C1: c1, C2: c2 };
+  let effectsEnabled = true;
+
+  function setEffectsEnabled(enabled: boolean) {
+    effectsEnabled = enabled;
+    pcbShadow.visible = enabled;
+  }
 
   function updateState(params: PcbUpdateParams) {
-    const pulse = 0.54 + 0.32 * Math.sin(params.pulsePhase * 4.2);
+    if (typeof params.disableVisualEffects === 'boolean') {
+      const nextEnabled = !params.disableVisualEffects;
+      if (nextEnabled !== effectsEnabled) {
+        setEffectsEnabled(nextEnabled);
+      }
+    }
+
+    const pulse = effectsEnabled
+      ? 0.54 + 0.32 * Math.sin(params.pulsePhase * 4.2)
+      : 0.72;
 
     // STRICT HIDDEN-TRUTH PROTECTION:
     // Show nominal 10 kΩ (Brown band) and 10 nF (103) unless outcome has revealed truth.
@@ -717,7 +734,9 @@ export function buildSallenKeyPcb(): PcbHandle {
     const isDark = params.theme === 'dark';
     const ambiguityHex = isDark ? 0x8b90f8 : 0x4f46e5;
     const guidedHex = isDark ? 0x38b2ce : 0x0e7490;
-    const guidedPulse = 0.42 + 0.14 * Math.sin(params.pulsePhase * 2.8);
+    const guidedPulse = effectsEnabled
+      ? 0.42 + 0.14 * Math.sin(params.pulsePhase * 2.8)
+      : 0.46;
     const activeGuided = !params.revealedFault ? (params.guidedHighlight ?? null) : null;
 
     pathHighlightMat.color.setHex(guidedHex);
@@ -749,7 +768,9 @@ export function buildSallenKeyPcb(): PcbHandle {
     for (const partId of params.ambiguousParts) {
       const m = partMeshes[partId].halo.material as THREE.MeshBasicMaterial;
       m.color.setHex(ambiguityHex);
-      m.opacity = 0.65 + 0.25 * Math.sin(params.pulsePhase * 3.4);
+      m.opacity = effectsEnabled
+        ? 0.65 + 0.25 * Math.sin(params.pulsePhase * 3.4)
+        : 0.72;
     }
 
     // Staged board-click candidate highlight (cyan ring prior to confirmation)
@@ -789,7 +810,7 @@ export function buildSallenKeyPcb(): PcbHandle {
       } else if (params.recommendedNode === node) {
         mat.color.setHex(0xd97706);
         mat.opacity = pulse;
-        const sc = 1.04 + 0.2 * Math.sin(params.pulsePhase * 4.2);
+        const sc = effectsEnabled ? 1.04 + 0.2 * Math.sin(params.pulsePhase * 4.2) : 1.1;
         ring.scale.set(sc, sc, 1);
       } else if (params.contactNode === node) {
         mat.color.setHex(0x0f766e);
@@ -843,6 +864,7 @@ export function buildSallenKeyPcb(): PcbHandle {
     gndClipWorld,
     faultTargetsWorld,
     updateState,
+    setEffectsEnabled,
     dispose,
   };
 }
