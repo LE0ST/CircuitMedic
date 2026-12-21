@@ -5,9 +5,24 @@ import { formatPercent } from '../utils/format';
 export interface PosteriorPanelProps {
   catalog: CatalogResponse;
   session: SessionState;
+  title?: string;
+  showRoundingCaveat?: boolean;
+  hideThresholdLine?: boolean;
 }
 
-export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
+function formatFriendlyPct(probability: number): string {
+  if (probability > 0.995) return '>99%';
+  if (probability > 0 && probability < 0.005) return '<1%';
+  return formatPercent(probability);
+}
+
+export function PosteriorPanel({
+  catalog,
+  session,
+  title = 'Possible Faults',
+  showRoundingCaveat = true,
+  hideThresholdLine = false,
+}: PosteriorPanelProps) {
   const [showAllGuided, setShowAllGuided] = useState(false);
 
   const threshold = catalog.diagnosis_threshold;
@@ -20,6 +35,7 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
     }
   }
 
+  // Canonical catalog order is strictly preserved (no probability sorting that could leak rank).
   let maxProb = -1;
   for (const h of catalog.hypotheses) {
     const p = session.posterior[h.id];
@@ -28,24 +44,30 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
     }
   }
 
+  const tiedCount = catalog.hypotheses.filter(
+    (h) => session.posterior[h.id] > 0 && Math.abs(session.posterior[h.id] - maxProb) < 1e-6,
+  ).length;
+
   const isGuidedCompact = session.mode === 'guided' && !showAllGuided;
-  const tiedAtTop = Object.values(session.posterior).filter((p) => p === maxProb).length > 1;
   const visibleHypotheses = isGuidedCompact
     ? catalog.hypotheses.filter((h) => h.id === 'H1' || h.id === 'H2')
     : catalog.hypotheses;
   const hiddenZeroCount = catalog.hypotheses.length - visibleHypotheses.length;
 
+  const hasExtremeRounding = visibleHypotheses.some((h) => {
+    const p = session.posterior[h.id];
+    return p > 0.995 || (p > 0 && p < 0.005);
+  });
+
   return (
-    <section className="card card-compact" aria-labelledby="posterior-heading">
-      <div className="card-header">
-        <div className="posterior-head-left">
-          <h2 id="posterior-heading" className="card-title">
-            Hypothesis Posterior
-          </h2>
+    <section className="card" aria-labelledby="posterior-heading">
+      <div className="card-title">
+        <span id="posterior-heading" className="posterior-head-left">
+          {title}
           {ambiguousSet.size >= 2 && (
-            <span className="badge badge-ambiguous">⇄ Tied</span>
+            <span className="pill pill-investigate">Equally likely</span>
           )}
-        </div>
+        </span>
         {session.mode === 'guided' && (
           <button
             type="button"
@@ -59,78 +81,94 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
         )}
       </div>
 
-      <div className="posterior-list" data-testid="posterior-chart">
-        <div className="posterior-axis-row" aria-hidden="true">
-          <div className="posterior-label-spacer" />
-          <div className="posterior-track-axis">
-            <span>0%</span>
-            <span
-              className="threshold-axis-label"
-              style={{ left: `${thresholdPct}%` }}
-              data-testid="threshold-label"
-            >
-              Threshold {formatPercent(threshold)}
-            </span>
-            <span>100%</span>
+      <div className="faults-list" data-testid="posterior-chart">
+        {!hideThresholdLine && (
+          <div className="posterior-axis-row" aria-hidden="true">
+            <div className="posterior-track-axis">
+              <span>{thresholdPct <= 18 ? '' : '0%'}</span>
+              <span
+                className="threshold-axis-label"
+                style={{
+                  left: `${thresholdPct}%`,
+                  transform:
+                    thresholdPct >= 78
+                      ? 'translateX(-100%)'
+                      : thresholdPct <= 22
+                        ? 'translateX(0%)'
+                        : 'translateX(-50%)',
+                }}
+                data-testid="threshold-label"
+              >
+                Threshold {formatPercent(threshold)}
+              </span>
+              <span>{thresholdPct >= 78 ? '' : '100%'}</span>
+            </div>
           </div>
-          <div className="posterior-pct-spacer" />
-        </div>
+        )}
 
         {visibleHypotheses.map((hypothesis, idx) => {
           const probability = session.posterior[hypothesis.id];
           const widthPct = Math.max(0, Math.min(100, probability * 100));
           const isAmbiguous = ambiguousSet.has(hypothesis.id);
           const isExcludedGuided = session.mode === 'guided' && probability === 0;
-          const isLeading = probability > 0 && probability === maxProb;
+          const isTop = probability > 0 && Math.abs(probability - maxProb) < 1e-6;
           const meetsThreshold = probability >= threshold;
+          const isTied = isAmbiguous || (isTop && tiedCount > 1);
+
+          const fillClass = meetsThreshold
+            ? 'is-lead'
+            : isTied
+              ? 'is-tied'
+              : probability < 0.05
+                ? 'is-low'
+                : '';
 
           return (
             <div
               key={hypothesis.id}
-              className={`posterior-row ${isAmbiguous ? 'is-ambiguous' : ''} ${isExcludedGuided ? 'is-excluded' : ''}`}
+              className={`fault-row ${isExcludedGuided ? 'is-excluded' : ''}`}
               data-hypothesis-row={hypothesis.id}
             >
-              <div className="posterior-meta">
-                <span className="posterior-id-line">
-                  <span className="hypothesis-id mono">{hypothesis.id}</span>
-                  <span className="hypothesis-label">{hypothesis.label}</span>
+              <div className="fault-row-head">
+                <span className="fault-name">
+                  {hypothesis.label}
+                  <span className="fault-id-sub mono"> {hypothesis.id}</span>
                 </span>
-                {(meetsThreshold || isAmbiguous || isLeading || isExcludedGuided) && (
-                  <div className="hypothesis-badges">
-                    {meetsThreshold && <span className="badge badge-ready">≥ Threshold</span>}
-                    {!meetsThreshold && isAmbiguous && (
-                      <span className="badge badge-ambiguous">Equally likely</span>
-                    )}
-                    {!meetsThreshold && !isAmbiguous && isLeading && (
-                      <span className="badge badge-leading">{tiedAtTop ? 'Equally likely' : 'Leading'}</span>
-                    )}
-                    {isExcludedGuided && <span className="badge badge-muted">Prior 0</span>}
-                  </div>
+                <span
+                  className={`fault-pct mono ${isTied ? 'is-tied-text' : meetsThreshold ? 'is-ok-text' : ''}`}
+                  aria-label={`${hypothesis.id} ${hypothesis.label}: ${formatPercent(probability)}`}
+                >
+                  {formatFriendlyPct(probability)}
+                  {isTied && ' · Equally likely'}
+                  {!isTied && meetsThreshold && ' · ≥ Threshold'}
+                  {isExcludedGuided && ' · Prior 0'}
+                </span>
+              </div>
+
+              <div className="fault-track" aria-hidden="true">
+                {!hideThresholdLine && (
+                  <div
+                    className="threshold-line"
+                    style={{ left: `${thresholdPct}%` }}
+                    data-testid={idx === 0 ? 'threshold-line' : undefined}
+                  />
                 )}
-              </div>
-
-              <div className="posterior-track" aria-hidden="true">
-                <div
-                  className="threshold-line"
-                  style={{ left: `${thresholdPct}%` }}
-                  data-testid={idx === 0 ? 'threshold-line' : undefined}
-                />
-                <div
-                  className={`posterior-bar ${meetsThreshold ? 'bar-ready' : isAmbiguous ? 'bar-ambiguous' : 'bar-default'}`}
-                  style={{ width: `${widthPct}%` }}
-                />
-              </div>
-
-              <div
-                className="posterior-pct mono"
-                aria-label={`${hypothesis.id} ${hypothesis.label}: ${formatPercent(probability)}`}
-              >
-                {formatPercent(probability)}
+                <div className={`fault-fill ${fillClass}`} style={{ width: `${widthPct}%` }} />
               </div>
             </div>
           );
         })}
       </div>
+
+      {showRoundingCaveat && hasExtremeRounding && (
+        <p className="caveat-note" data-testid="rounding-caveat">
+          <strong>About rounded percentages:</strong> <em>&gt;99%</em> and <em>&lt;1%</em> indicate
+          very high confidence under the simplified nominal model (exact component values,
+          independent Gaussian noise of &plusmn;{Math.round(catalog.noise_sigma_v * 1000)} mV)
+          &mdash; <strong>not</strong> absolute certainty on a physical circuit with component
+          tolerances.
+        </p>
+      )}
     </section>
   );
 }

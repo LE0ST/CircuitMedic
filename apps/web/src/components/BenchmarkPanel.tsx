@@ -7,6 +7,29 @@ export interface BenchmarkPanelProps {
   client: LabApiClient;
 }
 
+const STRATEGIES = [
+  {
+    name: 'Random',
+    tag: 'Baseline',
+    desc: 'Picks any affordable unused measurement by chance.',
+  },
+  {
+    name: 'Fixed',
+    tag: 'Baseline',
+    desc: 'Always follows the same pre-set sequence of measurements.',
+  },
+  {
+    name: 'EIG',
+    tag: 'Information gain',
+    desc: 'Picks the measurement expected to reduce uncertainty the most.',
+  },
+  {
+    name: 'EIG / Cost',
+    tag: 'Cost-aware',
+    desc: 'Picks the measurement expected to reduce uncertainty the most per credit spent.',
+  },
+] as const;
+
 export function BenchmarkPanel({ client }: BenchmarkPanelProps) {
   const [data, setData] = useState<BenchmarkResponse | null>(null);
   const [unavailableMessage, setUnavailableMessage] = useState<string | null>(null);
@@ -39,103 +62,167 @@ export function BenchmarkPanel({ client }: BenchmarkPanelProps) {
   }, [loadBenchmark]);
 
   return (
-    <section className="card" aria-labelledby="benchmark-heading">
-      <div className="card-header">
-        <div>
-          <h2 id="benchmark-heading" className="card-title">
-            Policy Evaluation Benchmark
-          </h2>
-          <p className="card-subtitle">
-            Compares Random, Fixed, EIG, and EIG/Cost under identical stopping conditions. No
-            fabricated metrics are shown.
-          </p>
+    <div className="bench-page" aria-labelledby="benchmark-heading">
+      <div className="bench-header">
+        <p className="panel-eyebrow">Strategy Evaluation &middot; Benchmark</p>
+        <div className="bench-header-row">
+          <div>
+            <h1 id="benchmark-heading" className="bench-title">
+              Comparing diagnostic strategies
+            </h1>
+            <p className="panel-lead" style={{ marginBottom: 0 }}>
+              How do different measurement strategies perform across hidden circuit faults when
+              every probe costs credits?
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void loadBenchmark()}
+            disabled={loading}
+          >
+            {loading ? 'Checking…' : 'Refresh'}
+          </button>
         </div>
-        <button type="button" className="btn btn-outline" onClick={() => void loadBenchmark()} disabled={loading}>
-          {loading ? 'Checking…' : 'Refresh'}
-        </button>
       </div>
 
-      {loading && <p className="empty-state">Loading benchmark endpoint (/api/v1/benchmark)…</p>}
+      {loading && (
+        <div className="card" role="status">
+          <p className="empty-state">Checking evaluation availability…</p>
+        </div>
+      )}
 
       {!loading && unavailableMessage && (
-        <div className="callout callout-neutral" role="status" data-testid="benchmark-unavailable">
-          <h3>Benchmark Unavailable (HTTP 503 · BENCHMARK_UNAVAILABLE)</h3>
-          <p>{unavailableMessage}</p>
-          <p className="muted-note">
-            Planned P0 evaluation compares four baselines under Freeze B before reporting final
-            metrics: <code>random</code>, <code>fixed</code>, <code>eig</code>, and{' '}
-            <code>eig_cost</code>.
-          </p>
+        <div
+          className="bench-status-banner"
+          role="status"
+          data-testid="benchmark-unavailable"
+        >
+          <div className="bench-status-icon" aria-hidden="true">
+            !
+          </div>
+          <div>
+            <h2>Results will appear after the evaluation is completed</h2>
+            <p>
+              No benchmark figures or charts are displayed before the locked evaluation finishes.
+              Below is how each strategy chooses its next measurement.
+            </p>
+          </div>
         </div>
       )}
 
       {!loading && errorMessage && (
-        <div className="warning-banner warning-negative" role="alert">
+        <div className="card card-danger" role="alert">
           <strong>Error loading benchmark:</strong> {errorMessage}
         </div>
       )}
 
       {!loading && data && (
         <>
-          <div className="spec-strip benchmark-meta">
-            <div className="spec-item">
-              <span className="spec-label">Protocol</span>
-              <span className="spec-value mono">{data.protocol_version}</span>
+          <div className="summary-grid bench-meta-grid">
+            <div className="stat-tile">
+              <div className="stat-label">Protocol</div>
+              <div className="stat-val mono">{data.protocol_version}</div>
             </div>
-            <div className="spec-item">
-              <span className="spec-label">Scenario</span>
-              <span className="spec-value">{data.scenario}</span>
+            <div className="stat-tile">
+              <div className="stat-label">Scenario</div>
+              <div className="stat-val">{data.scenario}</div>
             </div>
-            <div className="spec-item">
-              <span className="spec-label">Episodes</span>
-              <span className="spec-value mono">{data.episodes.toLocaleString('en-US')}</span>
+            <div className="stat-tile">
+              <div className="stat-label">Episodes</div>
+              <div className="stat-val mono">{data.episodes.toLocaleString('en-US')}</div>
             </div>
           </div>
 
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Policy</th>
-                  <th scope="col">Accuracy</th>
-                  <th scope="col">Selective Acc.</th>
-                  <th scope="col">Coverage</th>
-                  <th scope="col">Conf. Error</th>
-                  <th scope="col">Abstention</th>
-                  <th scope="col">Ambiguity</th>
-                  <th scope="col">Mean Cost</th>
-                  <th scope="col">Mean Meas.</th>
-                  <th scope="col">Brier</th>
-                  <th scope="col">p50 / p95 (ms)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.policies.map((row) => (
-                  <tr key={row.policy}>
-                    <td className="mono">
-                      <strong>{row.policy}</strong>
-                    </td>
-                    <td className="mono">{formatPercent(row.accuracy)}</td>
-                    <td className="mono">
-                      {row.selective_accuracy === null ? 'N/A' : formatPercent(row.selective_accuracy)}
-                    </td>
-                    <td className="mono">{formatPercent(row.coverage)}</td>
-                    <td className="mono">{formatPercent(row.confident_error_rate)}</td>
-                    <td className="mono">{formatPercent(row.abstention_rate)}</td>
-                    <td className="mono">{formatPercent(row.ambiguity_rate)}</td>
-                    <td className="mono">{row.mean_cost.toFixed(2)}</td>
-                    <td className="mono">{row.mean_measurements.toFixed(2)}</td>
-                    <td className="mono">{row.brier_score.toFixed(4)}</td>
-                    <td className="mono">
-                      {row.latency_p50_ms.toFixed(2)} / {row.latency_p95_ms.toFixed(2)}
-                    </td>
+          <div className="card">
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Policy</th>
+                    <th scope="col">Accuracy</th>
+                    <th scope="col">Selective Acc.</th>
+                    <th scope="col">Coverage</th>
+                    <th scope="col">Conf. Error</th>
+                    <th scope="col">Abstention</th>
+                    <th scope="col">Ambiguity</th>
+                    <th scope="col">Mean Cost</th>
+                    <th scope="col">Mean Meas.</th>
+                    <th scope="col">Brier</th>
+                    <th scope="col">p50 / p95 (ms)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.policies.map((row) => (
+                    <tr key={row.policy}>
+                      <td className="mono">
+                        <strong>{row.policy}</strong>
+                      </td>
+                      <td className="mono">{formatPercent(row.accuracy)}</td>
+                      <td className="mono">
+                        {row.selective_accuracy === null
+                          ? 'N/A'
+                          : formatPercent(row.selective_accuracy)}
+                      </td>
+                      <td className="mono">{formatPercent(row.coverage)}</td>
+                      <td className="mono">{formatPercent(row.confident_error_rate)}</td>
+                      <td className="mono">{formatPercent(row.abstention_rate)}</td>
+                      <td className="mono">{formatPercent(row.ambiguity_rate)}</td>
+                      <td className="mono">{row.mean_cost.toFixed(2)}</td>
+                      <td className="mono">{row.mean_measurements.toFixed(2)}</td>
+                      <td className="mono">{row.brier_score.toFixed(4)}</td>
+                      <td className="mono">
+                        {row.latency_p50_ms.toFixed(2)} / {row.latency_p95_ms.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
-    </section>
+
+      <div className="strategy-grid">
+        {STRATEGIES.map((s) => (
+          <article className="strategy-card" key={s.name}>
+            <h3>
+              {s.name} <span className="strategy-tag">{s.tag}</span>
+            </h3>
+            <p>{s.desc}</p>
+          </article>
+        ))}
+      </div>
+
+      <details className="tech-details">
+        <summary>Technical details</summary>
+        <div className="tech-body">
+          <dl>
+            <dt>Endpoint</dt>
+            <dd>/api/v1/benchmark</dd>
+            <dt>Status</dt>
+            <dd>
+              {unavailableMessage
+                ? 'HTTP 503 BENCHMARK_UNAVAILABLE (pending locked evaluation)'
+                : data
+                  ? `HTTP 200 (${data.protocol_version})`
+                  : errorMessage
+                    ? 'Request error'
+                    : 'Loading'}
+            </dd>
+            {unavailableMessage && (
+              <>
+                <dt>Server detail</dt>
+                <dd>{unavailableMessage}</dd>
+              </>
+            )}
+            <dt>Policies</dt>
+            <dd>random, fixed, eig, eig_cost (identical stopping conditions)</dd>
+            <dt>Guarantee</dt>
+            <dd>Zero fabricated metrics or placeholder plots shown in primary view.</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
   );
 }

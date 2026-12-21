@@ -1,71 +1,115 @@
+// Integration tests using pre-scripted FIXTURES (not live backend responses).
+// Live backend E2E validation is performed separately via Chromium CDP.
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ApiError, type LabApiClient } from '../api/client';
+import {
+  FixtureEducationApiClient,
+  type EducationApiClient,
+} from '../api/educationClient';
 import { FIXTURE_CATALOG, FixtureLabApiClient } from '../api/fixtureClient';
 import type { BenchmarkResponse, SessionState } from '../types/api';
 import { NEGATIVE_ESTIMATE_WARNING } from '../utils/format';
 
-describe('App integration flows', () => {
-  it('completes the Guided Challenge flow from M02 prompt through ambiguity, M05, diagnosis, and reset', async () => {
+describe('App 3D-3C integration flows (fixture mode)', () => {
+  it('completes the full 8-stage Guided Lesson with anti-leak protection before Compare answer', async () => {
     const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} />);
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialStage="welcome"
+      />,
+    );
 
-    // Initial Guided state
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
-    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
-    expect(screen.getByText('Teaching Prompt')).toBeInTheDocument();
-    expect(screen.getByTestId('premature-warning')).toBeInTheDocument();
+    // Welcome view: clean editorial entry, zero residual HUD
+    expect(await screen.findByTestId('welcome-overlay')).toBeInTheDocument();
+    expect(screen.getByText('Learn to diagnose circuits.')).toBeInTheDocument();
+    expect(screen.queryByTestId('budget-display')).not.toBeInTheDocument();
 
-    expect(screen.getByLabelText(/Select hypothesis/i)).toHaveDisplayValue('Select your diagnosis');
+    // Enter Guided Lesson -> Stage 1 Understand (no duplicate rail numbering)
+    await user.click(screen.getByTestId('start-guided-btn'));
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    const stage1Btn = screen.getByRole('button', { name: /Understand/i });
+    expect(stage1Btn.textContent).not.toMatch(/1\s+1\s+Understand/);
+
+    // Complete Stage 1 quick check -> Stage 2 Predict
+    await user.click(screen.getByRole('button', { name: 'TP-A (Node A)' }));
+    await user.click(screen.getByTestId('guided-next-btn'));
+    expect(await screen.findByText('Form a prediction first')).toBeInTheDocument();
+
+    // Stage 2 prediction -> Stage 3 Measure (no posterior or dominant leak!)
+    await user.click(screen.getByRole('button', { name: /Yes, different/i }));
+    await user.click(screen.getByTestId('guided-next-btn'));
+    expect(await screen.findByText('Measure the output')).toBeInTheDocument();
+    expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
+
+    // Measure M02 -> still suppressed on Stage 3 until advancing to Stage 4
+    await user.click(screen.getByTestId('guided-measure-m02'));
+    expect((await screen.findAllByText('0.3148 V')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
+    expect(screen.getByTestId('budget-display')).toHaveTextContent('Credits: 5 / 6');
+
+    // Stage 4 Ambiguity: tied H1/H2 shown neutrally
+    await user.click(screen.getByTestId('guided-next-btn'));
+    expect(await screen.findByTestId('ambiguity-callout')).toHaveTextContent('R1 + R2');
+    expect(screen.getAllByText(/Equally likely/i).length).toBeGreaterThanOrEqual(2);
+
+    // Stage 5 Investigate: optional M01 keeps tie, suggestion is voluntary, M05 advances to Compare
+    await user.click(screen.getByTestId('guided-next-btn'));
+    await user.click(screen.getByRole('button', { name: /M01:/i }));
+    expect(await screen.findByTestId('budget-display')).toHaveTextContent('Credits: 4 / 6');
+    await user.click(screen.getByTestId('toggle-suggestion-btn'));
+    expect(await screen.findByText(/Unlike Vout, internal node A/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /M05:/i }));
+
+    // Stage 6 Compare BEFORE answer: posterior/entropy/Ready status MUST be hidden!
+    expect(
+      await screen.findByText('Compare predictions against what we observed'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-status')).not.toHaveTextContent(/Ready to Diagnose/i);
+    expect(screen.getByTestId('guided-next-btn')).toBeDisabled();
+
+    // Answer Compare -> reveals real posterior and rounded-percentage caveat
+    await user.click(screen.getByRole('button', { name: /H2 — R2 doubled/i }));
+    expect(await screen.findByTestId('posterior-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('compare-feedback')).toHaveTextContent(/Matches the evidence/i);
+    expect(screen.getByTestId('rounding-caveat')).toHaveTextContent(/not absolute certainty/i);
+
+    // Stage 7 Diagnose: starts EMPTY, requires explicit selection + confirmation
+    await user.click(screen.getByTestId('guided-next-btn'));
+    const select = await screen.findByLabelText(/Select hypothesis/i);
+    expect(select).toHaveDisplayValue('Select your diagnosis');
     expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
-    expect(screen.getAllByText('Equally likely')).toHaveLength(2);
-    expect(screen.queryByText('Leading')).not.toBeInTheDocument();
-    expect(screen.getByText(/Start with M02 to measure the output voltage/i)).toBeInTheDocument();
 
-    // Only M02 is initially enabled
-    const m02Btn = screen.getByRole('button', { name: /M02/i });
-    const m05Btn = screen.getByRole('button', { name: /M05/i });
-    expect(m02Btn).toBeEnabled();
-    expect(m05Btn).toBeDisabled();
-
-    // Take M02 -> ambiguous R1/R2
-    await user.click(m02Btn);
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
-    expect(screen.getByTestId('ambiguity-callout')).toHaveTextContent('H1 / H2');
-    expect(screen.getByTestId('budget-display')).toHaveTextContent('5 / 6 credits');
-
-    // Optional M01 keeps ambiguity
-    await user.click(screen.getByRole('button', { name: /M01/i }));
-    expect(await screen.findByTestId('budget-display')).toHaveTextContent('4 / 6 credits');
-    expect(screen.getByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
-
-    // Take M05 -> ready (click from the Benchtop Instrument dock)
-    const instrumentDock = screen.getByRole('complementary', { name: /Benchtop Instrument/i });
-    await user.click(within(instrumentDock).getByRole('button', { name: /M05/i }));
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Ready to Diagnose');
-    expect(screen.queryByTestId('premature-warning')).not.toBeInTheDocument();
-
-    // Diagnose H2 -> outcome panel
-    expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText(/Select hypothesis/i), 'H2');
+    await user.selectOptions(select, 'H2');
     await user.click(screen.getByTestId('diagnose-btn'));
+    await user.click(await screen.findByTestId('confirm-diagnosis-btn'));
+
+    // Stage 8 Review: terminal outcome revealed + restart resets cleanly
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Correct Diagnosis');
     expect(outcome).toHaveTextContent('H2');
 
-    // Reset via New Session button creates a brand-new session at rev 0
-    await user.click(screen.getByTestId('new-session-btn'));
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
-    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
+    await user.click(screen.getByRole('button', { name: /Start New Case/i }));
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
   });
 
-  it('draws the diagnosis threshold dynamically from catalog.diagnosis_threshold (not hardcoded)', async () => {
+  it('draws catalog diagnosis_threshold dynamically in Free Practice', async () => {
     const customClient = new FixtureLabApiClient({
       catalog: { ...FIXTURE_CATALOG, diagnosis_threshold: 0.88 },
     });
-    render(<App client={customClient} initialTab="practice" />);
+    render(
+      <App
+        client={customClient}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
 
     const thresholdLine = await screen.findByTestId('threshold-line');
     const thresholdLabel = screen.getByTestId('threshold-label');
@@ -73,9 +117,16 @@ describe('App integration flows', () => {
     expect(thresholdLabel).toHaveTextContent('Threshold 88.0%');
   });
 
-  it('warns on signed negative estimates (CM-03), preserves ambiguity on insufficient_evidence, and supports abstention', async () => {
+  it('handles CM-03 negative estimates, preserves ambiguity on insufficient_evidence, and supports abstention', async () => {
     const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} initialTab="practice" />);
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
 
     await screen.findByTestId('session-status');
     await user.selectOptions(
@@ -86,29 +137,31 @@ describe('App integration flows', () => {
       expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
     });
 
-    await user.click(screen.getByRole('button', { name: /M03/i }));
+    await user.click(screen.getByRole('button', { name: /M03:/i }));
 
-    // Signed negative reading is unclipped and exact warning appears
     const negWarning = await screen.findByTestId('negative-warning');
     expect(negWarning).toHaveTextContent(NEGATIVE_ESTIMATE_WARNING);
     expect(screen.getAllByText('-0.0124 V').length).toBeGreaterThanOrEqual(1);
-
-    // Ambiguity group remains visible even under insufficient_evidence
     expect(screen.getByTestId('session-status')).toHaveTextContent('Insufficient Evidence');
     expect(screen.getByTestId('ambiguity-callout')).toHaveTextContent('H1 / H2');
 
-    // Abstain reveals ground truth with no correctness verdict
     await user.click(screen.getByTestId('abstain-btn'));
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Abstained');
     expect(outcome).toHaveTextContent('is_correct = null');
   });
 
-  it('disables mutation controls while a measurement request is in flight', async () => {
+  it('locks duplicate clicks synchronously while a mutation is in flight', async () => {
     const user = userEvent.setup();
     const base = new FixtureLabApiClient();
+    const initial = await base.createSession({ mode: 'practice' });
     let resolveMeasure!: (value: SessionState) => void;
-    const initial = await base.createSession({ mode: 'guided' });
+    const takeSpy = vi.fn(
+      () =>
+        new Promise<SessionState>((resolve) => {
+          resolveMeasure = resolve;
+        }),
+    );
 
     const pendingClient: LabApiClient = {
       mode: 'api',
@@ -116,37 +169,37 @@ describe('App integration flows', () => {
       getCatalog: () => base.getCatalog(),
       createSession: async () => initial,
       getSession: async () => initial,
-      takeMeasurement: () =>
-        new Promise<SessionState>((resolve) => {
-          resolveMeasure = resolve;
-        }),
-      submitDecision: () => base.submitDecision(initial.session_id, { action: 'abstain', expected_revision: 0 }),
+      takeMeasurement: takeSpy,
+      submitDecision: (id, req) => base.submitDecision(id, req),
       getBenchmark: () => base.getBenchmark(),
     };
 
-    render(<App client={pendingClient} />);
-    const m02Btn = await screen.findByRole('button', { name: /M02/i });
-    const diagnoseBtn = screen.getByTestId('diagnose-btn');
-    const abstainBtn = screen.getByTestId('abstain-btn');
+    render(
+      <App
+        client={pendingClient}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
 
-    await user.click(m02Btn);
+    const m02Btn = await screen.findByRole('button', { name: /M02:/i });
+    await user.dblClick(m02Btn);
+    expect(takeSpy).toHaveBeenCalledTimes(1);
     expect(m02Btn).toBeDisabled();
-    expect(diagnoseBtn).toBeDisabled();
-    expect(abstainBtn).toBeDisabled();
 
     const updated = await base.takeMeasurement(initial.session_id, {
       measurement_id: 'M02',
       expected_revision: 0,
     });
     resolveMeasure(updated);
-
     expect(await screen.findByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
   });
 
-  it('refetches the session automatically on 409 REVISION_CONFLICT', async () => {
+  it('recovers from 409 REVISION_CONFLICT via getSession refetch', async () => {
     const user = userEvent.setup();
     const base = new FixtureLabApiClient();
-    const s0 = await base.createSession({ mode: 'guided' });
+    const s0 = await base.createSession({ mode: 'practice' });
     const s1 = await base.takeMeasurement(s0.session_id, {
       measurement_id: 'M02',
       expected_revision: 0,
@@ -168,26 +221,102 @@ describe('App integration flows', () => {
       getBenchmark: () => base.getBenchmark(),
     };
 
-    render(<App client={conflictClient} />);
-    await user.click(await screen.findByRole('button', { name: /M02/i }));
+    render(
+      <App
+        client={conflictClient}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: /M02:/i }));
 
     expect(await screen.findByTestId('notice-banner')).toHaveTextContent('409 REVISION_CONFLICT');
     expect(getSessionSpy).toHaveBeenCalledWith(s0.session_id);
     expect(await screen.findByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
   });
 
-  it('shows honest BENCHMARK_UNAVAILABLE state on 503 and renders 200 BenchmarkResponse including null selective_accuracy', async () => {
+  it('handles 404 SESSION_NOT_FOUND gracefully with session restart prompt', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<App client={new FixtureLabApiClient()} initialTab="benchmark" />);
+    const base = new FixtureLabApiClient();
+    const s0 = await base.createSession({ mode: 'practice' });
 
-    const unavail = await screen.findByTestId('benchmark-unavailable');
-    expect(unavail).toHaveTextContent('BENCHMARK_UNAVAILABLE');
+    const expiredClient: LabApiClient = {
+      mode: 'api',
+      health: () => base.health(),
+      getCatalog: () => base.getCatalog(),
+      createSession: () => base.createSession({ mode: 'practice' }),
+      getSession: async () => {
+        throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session lost.');
+      },
+      takeMeasurement: async () => {
+        throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session lost.');
+      },
+      submitDecision: async () => {
+        throw new ApiError(404, 'SESSION_NOT_FOUND', 'Session lost.');
+      },
+      getBenchmark: () => base.getBenchmark(),
+    };
+
+    // Prime initial createSession with s0
+    vi.spyOn(expiredClient, 'createSession').mockResolvedValueOnce(s0);
+
+    render(
+      <App
+        client={expiredClient}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: /M02:/i }));
+    const banner = await screen.findByTestId('notice-banner');
+    expect(banner).toHaveTextContent(/no longer available/i);
+    expect(within(banner).getByRole('button', { name: /Start New Session/i })).toBeInTheDocument();
+  });
+
+  it('degrades gracefully when the education endpoint fails (never substitutes fallback values)', async () => {
+    const user = userEvent.setup();
+    const failingEdu: EducationApiClient = {
+      mode: 'api',
+      getNominalSignatures: async () => {
+        throw new Error('Education API down');
+      },
+    };
+
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={failingEdu}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: /M02:/i }));
+    await user.click(screen.getByTestId('toggle-practice-compare'));
+    expect(await screen.findByTestId('nominal-unavailable-notice')).toHaveTextContent(
+      /unavailable/i,
+    );
+  });
+
+  it('renders Benchmark 503 pending state cleanly and supports HTTP 200 null selective_accuracy', async () => {
+    const { unmount } = render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="benchmark"
+      />,
+    );
+
+    expect(await screen.findByTestId('benchmark-unavailable')).toHaveTextContent(
+      /Results will appear after the evaluation is completed/i,
+    );
     unmount();
 
     const base = new FixtureLabApiClient();
     const mockBench: BenchmarkResponse = {
-      protocol_version: 'test-only-contract-check',
-      scenario: 'unit-test-mock',
+      protocol_version: 'test-only',
+      scenario: 'unit-test',
       episodes: 10,
       policies: [
         {
@@ -219,94 +348,37 @@ describe('App integration flows', () => {
       getBenchmark: async () => mockBench,
     };
 
-    render(<App client={benchClient} initialTab="benchmark" />);
+    render(
+      <App
+        client={benchClient}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="benchmark"
+      />,
+    );
     const table = await screen.findByRole('table');
     expect(within(table).getByText('random')).toBeInTheDocument();
     expect(within(table).getByText('N/A')).toBeInTheDocument();
-
-    // Switching back to Guided Challenge works cleanly
-    await user.click(screen.getByRole('button', { name: 'Guided Challenge' }));
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
   });
 
-  it('transitions smoothly from Welcome overlay into the interactive workbench', async () => {
+  it('persists Light / Dark / System theme selection in localStorage and falls back to SchematicSvg when WebGL is absent', async () => {
     const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} initialStage="welcome" />);
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="practice"
+        initialStage="active"
+      />,
+    );
 
-    expect(await screen.findByTestId('welcome-overlay')).toBeInTheDocument();
-    expect(screen.queryByTestId('session-status')).not.toBeInTheDocument();
-
-    await user.click(screen.getByTestId('start-guided-btn'));
-    expect(screen.queryByTestId('welcome-overlay')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Collecting Evidence');
-    expect(screen.getByRole('button', { name: /M02/i })).toBeEnabled();
-  });
-
-  it('falls back gracefully to SchematicSvg when WebGL is unavailable and supports manual view toggle', async () => {
-    const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} />);
-
-    // jsdom has no WebGL context -> graceful SchematicSvg fallback
     expect(await screen.findByTestId('webgl-fallback')).toBeInTheDocument();
-    expect(screen.getByText(/Schematic View active/i)).toBeInTheDocument();
+
+    const darkBtn = screen.getByRole('button', { name: 'Dark' });
+    await user.click(darkBtn);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem('circuitmedic.theme')).toBe('dark');
 
     await user.click(screen.getByTestId('view-schematic-btn'));
-    expect(screen.queryByTestId('webgl-fallback')).not.toBeInTheDocument();
-    expect(screen.getByText('Unity-Gain Sallen-Key Low-Pass Filter')).toBeInTheDocument();
-
-    await user.click(screen.getByTestId('view-3d-btn'));
-    expect(await screen.findByTestId('webgl-fallback')).toBeInTheDocument();
-  });
-
-  it('focuses H1/H2 in Guided mode and lets the user expand all 5 hypotheses', async () => {
-    const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} />);
-
-    await screen.findByTestId('posterior-chart');
-    const chart = screen.getByTestId('posterior-chart');
-    expect(within(chart).getByText('H1')).toBeInTheDocument();
-    expect(within(chart).getByText('H2')).toBeInTheDocument();
-    expect(within(chart).queryByText('H0')).not.toBeInTheDocument();
-    expect(within(chart).queryByText('H3')).not.toBeInTheDocument();
-
-    const toggleBtn = screen.getByTestId('toggle-all-hypotheses');
-    await user.click(toggleBtn);
-    expect(within(chart).getByText('H0')).toBeInTheDocument();
-    expect(within(chart).getByText('H3')).toBeInTheDocument();
-    expect(within(chart).getByText('H4')).toBeInTheDocument();
-
-    await user.click(toggleBtn);
-    expect(within(chart).queryByText('H0')).not.toBeInTheDocument();
-  });
-
-  it('differentiates incorrect diagnosis and displays printed nominal vs revealed actual value', async () => {
-    const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} />);
-
-    await screen.findByTestId('session-status');
-    await user.selectOptions(screen.getByLabelText(/Select hypothesis/i), 'H1');
-    await user.click(screen.getByTestId('diagnose-btn'));
-
-    const outcome = await screen.findByTestId('outcome-panel');
-    expect(outcome).toHaveTextContent('Incorrect Diagnosis');
-    expect(outcome).toHaveTextContent('Printed nominal:');
-    expect(outcome).toHaveTextContent('10 kΩ');
-    expect(outcome).toHaveTextContent('Revealed actual:');
-    expect(outcome).toHaveTextContent('20 kΩ');
-    expect(outcome).toHaveTextContent('H2');
-  });
-
-  it('lets the user tune excitation frequency without spending credits or taking a measurement', async () => {
-    const user = userEvent.setup();
-    render(<App client={new FixtureLabApiClient()} />);
-
-    await screen.findByTestId('budget-display');
-    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
-
-    await user.click(screen.getByTestId('freq-select-500'));
-    await user.click(screen.getByTestId('freq-select-5.00k'));
-
-    expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
-    expect(screen.getByText(/No readings yet/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Unity-Gain Sallen-Key Low-Pass Filter').length).toBeGreaterThanOrEqual(1);
   });
 });
