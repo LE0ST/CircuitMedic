@@ -1,10 +1,13 @@
 import { Component, type ReactNode, useEffect, useRef, useState } from 'react';
+import type { ResolvedTheme } from '../theme/theme';
 import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../types/api';
 import {
   COMPONENT_TO_HYPOTHESIS,
   type DiagnosableComponentId,
+  type GuidedHighlight,
   type HoverInfo,
   type Workbench3DMetrics,
+  type Workbench3DSnapshot,
   type WorkbenchStage,
 } from '../workbench3d/sceneTypes';
 import { isWebGLAvailable } from '../workbench3d/webglDetect';
@@ -46,6 +49,13 @@ export interface Workbench3DProps {
   onSelectFrequency: (freqHz: number) => void;
   onQuickMeasure: () => void;
   onStageComponentHypothesis?: (hypId: HypothesisId) => void;
+  suppressDominantSignals?: boolean;
+  recommendedNodeOverride?: NodeId | null | undefined;
+  dmmStatusOverride?: string | null;
+  allowComponentStaging?: boolean;
+  guidedHighlight?: GuidedHighlight;
+  theme?: ResolvedTheme;
+  isHidden?: boolean;
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -78,6 +88,13 @@ export function Workbench3D({
   onSelectFrequency,
   onQuickMeasure,
   onStageComponentHypothesis,
+  suppressDominantSignals = false,
+  recommendedNodeOverride,
+  dmmStatusOverride = null,
+  allowComponentStaging = true,
+  guidedHighlight = null,
+  theme = 'light',
+  isHidden = false,
 }: Workbench3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -101,7 +118,7 @@ export function Workbench3D({
     onStageComponentHypothesis,
   };
 
-  const latestSnapshotRef = useRef({
+  const latestSnapshotRef = useRef<Workbench3DSnapshot>({
     catalog,
     session,
     stage,
@@ -110,6 +127,13 @@ export function Workbench3D({
     stagedHypothesis,
     isMeasuring: isSubmitting,
     reducedMotion,
+    suppressDominantSignals,
+    recommendedNodeOverride,
+    dmmStatusOverride,
+    allowComponentStaging,
+    guidedHighlight,
+    theme,
+    isHidden,
   });
   latestSnapshotRef.current = {
     catalog,
@@ -120,6 +144,13 @@ export function Workbench3D({
     stagedHypothesis,
     isMeasuring: isSubmitting,
     reducedMotion,
+    suppressDominantSignals,
+    recommendedNodeOverride,
+    dmmStatusOverride,
+    allowComponentStaging,
+    guidedHighlight,
+    theme,
+    isHidden,
   };
 
   useEffect(() => {
@@ -183,6 +214,13 @@ export function Workbench3D({
       stagedHypothesis,
       isMeasuring: isSubmitting,
       reducedMotion,
+      suppressDominantSignals,
+      recommendedNodeOverride,
+      dmmStatusOverride,
+      allowComponentStaging,
+      guidedHighlight,
+      theme,
+      isHidden,
     });
   }, [
     catalog,
@@ -193,6 +231,13 @@ export function Workbench3D({
     stagedHypothesis,
     isSubmitting,
     reducedMotion,
+    suppressDominantSignals,
+    recommendedNodeOverride,
+    dmmStatusOverride,
+    allowComponentStaging,
+    guidedHighlight,
+    theme,
+    isHidden,
   ]);
 
   useEffect(() => {
@@ -236,7 +281,9 @@ export function Workbench3D({
 
         {stage === 'active' && engineReady && (
           <div className="wb3d-hint" aria-hidden="true">
-            Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT · Click part to diagnose
+            {allowComponentStaging
+              ? 'Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT · Click part to diagnose'
+              : 'Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT'}
           </div>
         )}
 

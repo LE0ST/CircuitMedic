@@ -82,4 +82,42 @@ describe('workbench3d scene helpers & hidden-truth protection', () => {
     expect(HYPOTHESIS_PHYSICAL_SUMMARY.H3.actualValue).toMatch(/20 nF/i);
     expect(HYPOTHESIS_PHYSICAL_SUMMARY.H4.actualValue).toMatch(/20 nF/i);
   });
+
+  it('hides staging hints when allowComponentStaging is false', async () => {
+    const client = new FixtureLabApiClient();
+    const s0 = await client.createSession({ mode: 'guided' });
+
+    for (const id of ['R1', 'R2', 'C1', 'C2'] as const) {
+      expect(getHoverPartInfo(id, s0, { allowComponentStaging: false }).actionHint).toBeUndefined();
+      expect(getHoverPartInfo(id, s0, { allowComponentStaging: true }).actionHint).toMatch(
+        /Click to stage/i,
+      );
+    }
+
+    expect(getHoverPartInfo('TP_A', s0, { allowComponentStaging: false }).actionHint).toMatch(
+      /move red probe/i,
+    );
+    expect(
+      getHoverPartInfo('TP_A', s0, { suppressActionHint: true, allowComponentStaging: false })
+        .actionHint,
+    ).toBeUndefined();
+  });
+
+  it('keeps ambiguous component IDs empty after outcome even when session was tied', async () => {
+    const client = new FixtureLabApiClient();
+    const s0 = await client.createSession({ mode: 'guided' });
+    const sTied = await client.takeMeasurement(s0.session_id, {
+      measurement_id: 'M02',
+      expected_revision: 0,
+    });
+    expect(getAmbiguousComponentIds(sTied)).toEqual(['R1', 'R2']);
+
+    const sDone = await client.submitDecision(sTied.session_id, {
+      action: 'diagnose',
+      hypothesis_id: 'H2',
+      expected_revision: 1,
+    });
+    expect(sDone.outcome).not.toBeNull();
+    expect(getAmbiguousComponentIds(sDone)).toEqual([]);
+  });
 });

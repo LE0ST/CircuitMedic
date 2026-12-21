@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { ResolvedTheme } from '../theme/theme';
 import type { HypothesisId, NodeId } from '../types/api';
 import {
   HYPOTHESIS_TO_COMPONENT,
   type DiagnosableComponentId,
+  type GuidedHighlight,
   type InspectablePartId,
 } from './sceneTypes';
 import {
@@ -32,6 +34,8 @@ export interface PcbUpdateParams {
   outcomeIsCorrect: boolean | null;
   pulsePhase: number;
   contactNode: NodeId | null;
+  guidedHighlight?: GuidedHighlight;
+  theme?: ResolvedTheme;
 }
 
 export interface PcbHandle {
@@ -79,6 +83,28 @@ function addTraceSegment(
   mesh.position.set((x1 + x2) / 2, PCB_TOP_Y + 0.007, (z1 + z2) / 2);
   mesh.rotation.y = -Math.atan2(dz, dx);
   mesh.receiveShadow = true;
+  parent.add(mesh);
+}
+
+function addHighlightStrip(
+  parent: THREE.Group,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  material: THREE.Material,
+  width = 0.14,
+) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) return;
+  const geo = new THREE.PlaneGeometry(len + width * 0.7, width);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.rotation.z = -Math.atan2(dz, dx);
+  mesh.position.set((x1 + x2) / 2, PCB_TOP_Y + 0.0155, (z1 + z2) / 2);
+  mesh.renderOrder = 1;
   parent.add(mesh);
 }
 
@@ -171,10 +197,10 @@ function createAxialResistor(
   // IEC 4-band nominal color code: Brown (1), Black (0), Orange (×1k), Gold (±5%) = 10 kΩ
   const band1Mat = new THREE.MeshStandardMaterial({ color: 0x6b3d1e, roughness: 0.34 });
   const bandConfigs = [
-    { px: -0.19, geo: res.resBandEndGeo, mat: band1Mat },
-    { px: -0.075, geo: res.resBandGeo, mat: res.band2Mat },
-    { px: 0.045, geo: res.resBandGeo, mat: res.band3Mat },
-    { px: 0.19, geo: res.resBandEndGeo, mat: res.band4Mat },
+    { px: -0.195, geo: res.resBandEndGeo, mat: band1Mat },
+    { px: -0.072, geo: res.resBandGeo, mat: res.band2Mat },
+    { px: 0.048, geo: res.resBandGeo, mat: res.band3Mat },
+    { px: 0.195, geo: res.resBandEndGeo, mat: res.band4Mat },
   ];
   bandConfigs.forEach((cfg) => {
     const band = new THREE.Mesh(cfg.geo, cfg.mat);
@@ -214,6 +240,7 @@ function createCeramicCapacitor(
   rotationY: number,
   res: SharedPcbResources,
   capTex103: THREE.Texture,
+  faceCamera = false,
 ): { group: THREE.Group; discFaces: THREE.MeshStandardMaterial; halo: THREE.Mesh; hit: THREE.Mesh } {
   const g = new THREE.Group();
   g.position.set(x, PCB_TOP_Y, z);
@@ -229,22 +256,42 @@ function createCeramicCapacitor(
   filR.position.set(0.11, 0.032, 0);
   g.add(padL, padR, filL, filR);
 
-  // Splayed metallic leads rising into epoxy neck droplets
-  const leadCurveL = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.11, 0.01, 0),
-    new THREE.Vector3(-0.11, 0.09, 0),
-    new THREE.Vector3(-0.08, 0.2, 0),
-  ]);
-  const leadCurveR = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.11, 0.01, 0),
-    new THREE.Vector3(0.11, 0.09, 0),
-    new THREE.Vector3(0.08, 0.2, 0),
-  ]);
+  // Splayed metallic leads rising into epoxy neck droplets.
+  // When faceCamera is true (C2), pads remain vertical along B -> GND while leads twist gently into the camera-facing disc neck.
+  const leadCurveL = faceCamera
+    ? new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.11, 0.01, 0),
+        new THREE.Vector3(-0.09, 0.09, 0.03),
+        new THREE.Vector3(-0.02, 0.19, 0.068),
+      ])
+    : new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.11, 0.01, 0),
+        new THREE.Vector3(-0.11, 0.09, 0),
+        new THREE.Vector3(-0.08, 0.2, 0),
+      ]);
+  const leadCurveR = faceCamera
+    ? new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.11, 0.01, 0),
+        new THREE.Vector3(0.09, 0.09, -0.03),
+        new THREE.Vector3(0.02, 0.19, -0.068),
+      ])
+    : new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.11, 0.01, 0),
+        new THREE.Vector3(0.11, 0.09, 0),
+        new THREE.Vector3(0.08, 0.2, 0),
+      ]);
   const l1 = new THREE.Mesh(new THREE.TubeGeometry(leadCurveL, 10, 0.018, 6, false), res.leadMat);
   const l2 = new THREE.Mesh(new THREE.TubeGeometry(leadCurveR, 10, 0.018, 6, false), res.leadMat);
   l1.castShadow = true;
   l2.castShadow = true;
   g.add(l1, l2);
+
+  const discGroup = new THREE.Group();
+  if (faceCamera) {
+    // Cancel group rotationY so the ceramic disc stamp (103/203) faces the camera upright.
+    discGroup.rotation.y = -rotationY;
+  }
+  g.add(discGroup);
 
   const discSideMat = new THREE.MeshStandardMaterial({
     color: 0xb86228,
@@ -257,7 +304,7 @@ function createCeramicCapacitor(
   neckL.position.set(-0.075, 0.17, 0);
   const neckR = new THREE.Mesh(neckGeo, discSideMat);
   neckR.position.set(0.075, 0.17, 0);
-  g.add(neckL, neckR);
+  discGroup.add(neckL, neckR);
 
   const discFaceMat = new THREE.MeshStandardMaterial({
     map: capTex103,
@@ -272,12 +319,12 @@ function createCeramicCapacitor(
   disc.position.set(0, 0.34, 0);
   disc.castShadow = true;
   disc.receiveShadow = true;
-  g.add(disc);
+  discGroup.add(disc);
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(0.24, 0.33, 28),
     new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
+      color: 0x4f46e5,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -291,7 +338,7 @@ function createCeramicCapacitor(
   const hit = new THREE.Mesh(res.capHitGeo, res.invisibleMat);
   hit.position.set(0, 0.3, 0);
   hit.userData = { partId };
-  g.add(hit);
+  discGroup.add(hit);
 
   return { group: g, discFaces: discFaceMat, halo, hit };
 }
@@ -362,8 +409,8 @@ export function buildSallenKeyPcb(): PcbHandle {
     solderMat: new THREE.MeshStandardMaterial({ color: 0xdde3e2, roughness: 0.16, metalness: 0.94 }),
     screwMat: new THREE.MeshStandardMaterial({ color: 0xc9d0ce, roughness: 0.26, metalness: 0.88 }),
     resBodyGeo: createResistorBodyGeometry(),
-    resBandGeo: new THREE.CylinderGeometry(0.116, 0.116, 0.052, 24, 1, true),
-    resBandEndGeo: new THREE.CylinderGeometry(0.13, 0.13, 0.054, 24, 1, true),
+    resBandGeo: new THREE.CylinderGeometry(0.118, 0.118, 0.058, 24, 1, true),
+    resBandEndGeo: new THREE.CylinderGeometry(0.132, 0.132, 0.064, 24, 1, true),
     padGeo: new THREE.CylinderGeometry(0.098, 0.108, 0.018, 18),
     filletGeo: new THREE.CylinderGeometry(0.032, 0.082, 0.044, 14),
     capPadGeo: new THREE.CylinderGeometry(0.082, 0.092, 0.018, 16),
@@ -524,9 +571,41 @@ export function buildSallenKeyPcb(): PcbHandle {
   group.add(r1.group, r2.group);
   interactables.push(r1.hit, r2.hit);
 
-  // Ceramic Disc Capacitors C1 & C2
-  const c1 = createCeramicCapacitor('C1', 0.75, -1.04, 0, res, capTex103);
-  const c2 = createCeramicCapacitor('C2', 0.85, 0.78, Math.PI / 2, res, capTex103);
+  // Guided Stage 1 translucent cyan highlight overlays (opacity 0 unless guidedHighlight is active)
+  const makeHighlightMat = () =>
+    new THREE.MeshBasicMaterial({
+      color: 0x0e7490,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+  const pathHighlightMat = makeHighlightMat();
+  const c1HighlightMat = makeHighlightMat();
+  const c2HighlightMat = makeHighlightMat();
+  const followerHighlightMat = makeHighlightMat();
+
+  addHighlightStrip(group, -2.42, 0.02, -2.1, 0.02, pathHighlightMat);
+  addHighlightStrip(group, -1.1, 0.02, -0.45, 0.02, pathHighlightMat);
+  addHighlightStrip(group, 0.55, 0.02, 1.15, 0.02, pathHighlightMat);
+  addHighlightStrip(group, 1.88, 0.18, 2.52, 0.18, pathHighlightMat);
+
+  addHighlightStrip(group, -0.75, 0.02, -0.75, -1.04, c1HighlightMat);
+  addHighlightStrip(group, -0.75, -1.04, 0.64, -1.04, c1HighlightMat);
+  addHighlightStrip(group, 0.86, -1.04, 2.16, -1.04, c1HighlightMat);
+  addHighlightStrip(group, 2.16, -1.04, 2.16, 0.18, c1HighlightMat);
+
+  addHighlightStrip(group, 0.85, 0.02, 0.85, 0.67, c2HighlightMat);
+  addHighlightStrip(group, 0.85, 0.89, 0.85, 1.32, c2HighlightMat);
+
+  addHighlightStrip(group, 2.16, 0.18, 2.16, 1.0, followerHighlightMat, 0.13);
+  addHighlightStrip(group, 2.16, 1.0, 1.02, 1.0, followerHighlightMat, 0.13);
+  addHighlightStrip(group, 1.02, 1.0, 1.02, 0.34, followerHighlightMat, 0.13);
+  addHighlightStrip(group, 1.02, 0.34, 1.15, 0.34, followerHighlightMat, 0.13);
+
+  // Ceramic Disc Capacitors C1 & C2 (C2 disc faces camera upright while leads stay vertical on B -> GND)
+  const c1 = createCeramicCapacitor('C1', 0.75, -1.04, 0, res, capTex103, false);
+  const c2 = createCeramicCapacitor('C2', 0.85, 0.78, Math.PI / 2, res, capTex103, true);
   group.add(c1.group, c2.group);
   interactables.push(c1.hit, c2.hit);
 
@@ -576,6 +655,14 @@ export function buildSallenKeyPcb(): PcbHandle {
     pR.castShadow = true;
     opGroup.add(pL, pR, fL, fR);
   }
+  const opHalo = new THREE.Mesh(
+    new THREE.RingGeometry(0.49, 0.59, 32),
+    followerHighlightMat,
+  );
+  opHalo.rotation.x = -Math.PI / 2;
+  opHalo.position.set(0, 0.029, 0);
+  opGroup.add(opHalo);
+
   const opHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.38, 0.84), res.invisibleMat);
   opHit.position.y = 0.18;
   opHit.userData = { partId: 'OPAMP' as InspectablePartId };
@@ -627,10 +714,41 @@ export function buildSallenKeyPcb(): PcbHandle {
       m.opacity = 0;
     });
 
-    // Ambiguity highlights (simultaneous amber pulse on tied parts, e.g., R1 & R2)
+    const isDark = params.theme === 'dark';
+    const ambiguityHex = isDark ? 0x8b90f8 : 0x4f46e5;
+    const guidedHex = isDark ? 0x38b2ce : 0x0e7490;
+    const guidedPulse = 0.42 + 0.14 * Math.sin(params.pulsePhase * 2.8);
+    const activeGuided = !params.revealedFault ? (params.guidedHighlight ?? null) : null;
+
+    pathHighlightMat.color.setHex(guidedHex);
+    c1HighlightMat.color.setHex(guidedHex);
+    c2HighlightMat.color.setHex(guidedHex);
+    followerHighlightMat.color.setHex(guidedHex);
+    pathHighlightMat.opacity = activeGuided === 'path' ? guidedPulse : 0;
+    c1HighlightMat.opacity = activeGuided === 'c1' ? guidedPulse : 0;
+    c2HighlightMat.opacity = activeGuided === 'c2' ? guidedPulse : 0;
+    followerHighlightMat.opacity = activeGuided === 'follower' ? guidedPulse : 0;
+
+    if (activeGuided === 'path') {
+      (['R1', 'R2'] as const).forEach((id) => {
+        const m = partMeshes[id].halo.material as THREE.MeshBasicMaterial;
+        m.color.setHex(guidedHex);
+        m.opacity = guidedPulse;
+      });
+    } else if (activeGuided === 'c1') {
+      const m = partMeshes.C1.halo.material as THREE.MeshBasicMaterial;
+      m.color.setHex(guidedHex);
+      m.opacity = guidedPulse + 0.12;
+    } else if (activeGuided === 'c2') {
+      const m = partMeshes.C2.halo.material as THREE.MeshBasicMaterial;
+      m.color.setHex(guidedHex);
+      m.opacity = guidedPulse + 0.12;
+    }
+
+    // Ambiguity highlights (identical neutral indigo pulse on tied parts, e.g., R1 & R2)
     for (const partId of params.ambiguousParts) {
       const m = partMeshes[partId].halo.material as THREE.MeshBasicMaterial;
-      m.color.setHex(0xf59e0b);
+      m.color.setHex(ambiguityHex);
       m.opacity = 0.65 + 0.25 * Math.sin(params.pulsePhase * 3.4);
     }
 
