@@ -29,6 +29,7 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
   }
 
   const isGuidedCompact = session.mode === 'guided' && !showAllGuided;
+  const tiedAtTop = Object.values(session.posterior).filter((p) => p === maxProb).length > 1;
   const visibleHypotheses = isGuidedCompact
     ? catalog.hypotheses.filter((h) => h.id === 'H1' || h.id === 'H2')
     : catalog.hypotheses;
@@ -98,10 +99,10 @@ export function PosteriorPanel({ catalog, session }: PosteriorPanelProps) {
                   <div className="hypothesis-badges">
                     {meetsThreshold && <span className="badge badge-ready">≥ Threshold</span>}
                     {!meetsThreshold && isAmbiguous && (
-                      <span className="badge badge-ambiguous">Nominal tie</span>
+                      <span className="badge badge-ambiguous">Equally likely</span>
                     )}
                     {!meetsThreshold && !isAmbiguous && isLeading && (
-                      <span className="badge badge-leading">Leading</span>
+                      <span className="badge badge-leading">{tiedAtTop ? 'Equally likely' : 'Leading'}</span>
                     )}
                     {isExcludedGuided && <span className="badge badge-muted">Prior 0</span>}
                   </div>

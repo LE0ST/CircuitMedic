@@ -18,6 +18,12 @@ describe('App integration flows', () => {
     expect(screen.getByText('Teaching Prompt')).toBeInTheDocument();
     expect(screen.getByTestId('premature-warning')).toBeInTheDocument();
 
+    expect(screen.getByLabelText(/Select hypothesis/i)).toHaveDisplayValue('Select your diagnosis');
+    expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
+    expect(screen.getAllByText('Equally likely')).toHaveLength(2);
+    expect(screen.queryByText('Leading')).not.toBeInTheDocument();
+    expect(screen.getByText(/Start with M02 to measure the output voltage/i)).toBeInTheDocument();
+
     // Only M02 is initially enabled
     const m02Btn = screen.getByRole('button', { name: /M02/i });
     const m05Btn = screen.getByRole('button', { name: /M05/i });
@@ -42,6 +48,8 @@ describe('App integration flows', () => {
     expect(screen.queryByTestId('premature-warning')).not.toBeInTheDocument();
 
     // Diagnose H2 -> outcome panel
+    expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText(/Select hypothesis/i), 'H2');
     await user.click(screen.getByTestId('diagnose-btn'));
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Correct Diagnosis');

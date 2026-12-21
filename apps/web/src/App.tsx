@@ -63,7 +63,7 @@ export function App({
   const [sessionsByMode, setSessionsByMode] = useState<Partial<Record<SessionMode, SessionState>>>({});
   const [selectedNode, setSelectedNode] = useState<NodeId>('VOUT');
   const [selectedFrequencyHz, setSelectedFrequencyHz] = useState<number>(1591.549431);
-  const [selectedHypothesis, setSelectedHypothesis] = useState<HypothesisId>('H2');
+  const [selectedHypothesis, setSelectedHypothesis] = useState<HypothesisId | null>(null);
   const [stagedBoardHypothesis, setStagedBoardHypothesis] = useState<HypothesisId | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,7 +94,7 @@ export function App({
         setSessionsByMode((prev) => ({ ...prev, [mode]: created }));
         setSelectedNode('VOUT');
         setSelectedFrequencyHz(catalog?.natural_frequency_hz ?? 1591.549431);
-        setSelectedHypothesis(mode === 'guided' ? 'H2' : 'H0');
+        setSelectedHypothesis(null);
       } catch (err) {
         if (!mountedRef.current) return;
         setErrorBanner(err instanceof Error ? err.message : 'Unable to start a new session.');
@@ -118,7 +118,7 @@ export function App({
         setCatalog(loadedCatalog);
         setSelectedFrequencyHz(loadedCatalog.natural_frequency_hz);
         setSessionsByMode({ [initialMode]: created });
-        setSelectedHypothesis(initialMode === 'guided' ? 'H2' : 'H0');
+        setSelectedHypothesis(null);
       } catch (err) {
         if (!cancelled) {
           setErrorBanner(err instanceof Error ? err.message : 'Failed to initialize lab.');
@@ -221,6 +221,7 @@ export function App({
     async (overrideHypothesis?: HypothesisId) => {
       if (!activeSession || isSubmitting) return;
       const targetHypothesis = overrideHypothesis ?? selectedHypothesis;
+      if (!targetHypothesis) return;
       setErrorBanner(null);
       setNoticeBanner(null);
       setIsSubmitting(true);
@@ -687,8 +688,7 @@ export function App({
                   activeSession.mode === 'guided' &&
                   activeSession.revision === 0 && (
                     <div className="dmm-prompt-note" role="note">
-                      <span className="badge badge-prompt">Teaching Prompt</span> M02 starts the
-                      lesson (not an optimal policy pick).
+                      <span className="badge badge-prompt">Teaching Prompt</span> Start with M02 to measure the output voltage.
                     </div>
                   )}
 
@@ -787,7 +787,7 @@ export function App({
                 }}
                 onDiagnose={() => void handleDiagnose()}
                 onConfirmBoardDiagnose={() =>
-                  void handleDiagnose(stagedBoardHypothesis ?? selectedHypothesis)
+                  void handleDiagnose(stagedBoardHypothesis ?? undefined)
                 }
                 onCancelBoardSelection={() => setStagedBoardHypothesis(null)}
                 onAbstain={() => void handleAbstain()}

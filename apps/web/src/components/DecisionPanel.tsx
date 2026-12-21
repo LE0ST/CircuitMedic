@@ -8,7 +8,7 @@ import {
 export interface DecisionPanelProps {
   catalog: CatalogResponse;
   session: SessionState;
-  selectedHypothesis: HypothesisId;
+  selectedHypothesis: HypothesisId | null;
   stagedBoardHypothesis?: HypothesisId | null;
   onSelectHypothesis: (id: HypothesisId) => void;
   onDiagnose: () => void;
@@ -208,10 +208,11 @@ export function DecisionPanel({
         <select
           id="hypothesis-select"
           className="select-input select-sm"
-          value={selectedHypothesis}
+          value={selectedHypothesis ?? ''}
           onChange={(e) => onSelectHypothesis(e.target.value as HypothesisId)}
           disabled={isSubmitting}
         >
+          <option value="" disabled>Select your diagnosis</option>
           {catalog.hypotheses.map((h) => (
             <option key={h.id} value={h.id}>
               {h.id} — {h.label}
@@ -223,7 +224,7 @@ export function DecisionPanel({
           <button
             type="button"
             className={`btn btn-sm ${isReady ? 'btn-primary' : 'btn-secondary'}`}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !selectedHypothesis}
             onClick={onDiagnose}
             data-testid="diagnose-btn"
           >
