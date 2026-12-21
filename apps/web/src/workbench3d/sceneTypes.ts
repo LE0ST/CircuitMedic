@@ -2,17 +2,65 @@ import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../typ
 
 export type WorkbenchStage = 'welcome' | 'active';
 
+export type DiagnosableComponentId = 'R1' | 'R2' | 'C1' | 'C2';
+
 export type InspectablePartId =
-  | 'R1'
-  | 'R2'
-  | 'C1'
-  | 'C2'
+  | DiagnosableComponentId
   | 'OPAMP'
   | 'TP_A'
   | 'TP_OUT'
   | 'NODE_B'
   | 'VIN'
   | 'GND';
+
+export const COMPONENT_TO_HYPOTHESIS: Record<DiagnosableComponentId, HypothesisId> = {
+  R1: 'H1',
+  R2: 'H2',
+  C1: 'H3',
+  C2: 'H4',
+};
+
+export const HYPOTHESIS_TO_COMPONENT: Partial<Record<HypothesisId, DiagnosableComponentId>> = {
+  H1: 'R1',
+  H2: 'R2',
+  H3: 'C1',
+  H4: 'C2',
+};
+
+export interface PhysicalValueSummary {
+  partName: string;
+  nominalValue: string;
+  actualValue: string;
+}
+
+// Pure display-only lookup rendered strictly AFTER session.outcome !== null.
+export const HYPOTHESIS_PHYSICAL_SUMMARY: Record<HypothesisId, PhysicalValueSummary> = {
+  H0: {
+    partName: 'All components (Healthy)',
+    nominalValue: 'R1/R2 = 10 kΩ · C1/C2 = 10 nF',
+    actualValue: 'All components at nominal values',
+  },
+  H1: {
+    partName: 'Resistor R1',
+    nominalValue: '10 kΩ (Brown–Black–Orange–Gold)',
+    actualValue: '20 kΩ (Red–Black–Orange–Gold, 2× nominal)',
+  },
+  H2: {
+    partName: 'Resistor R2',
+    nominalValue: '10 kΩ (Brown–Black–Orange–Gold)',
+    actualValue: '20 kΩ (Red–Black–Orange–Gold, 2× nominal)',
+  },
+  H3: {
+    partName: 'Capacitor C1',
+    nominalValue: '10 nF (stamped 103)',
+    actualValue: '20 nF (stamped 203, 2× nominal)',
+  },
+  H4: {
+    partName: 'Capacitor C2',
+    nominalValue: '10 nF (stamped 103)',
+    actualValue: '20 nF (stamped 203, 2× nominal)',
+  },
+};
 
 export interface NominalPartInfo {
   id: InspectablePartId;
@@ -89,6 +137,7 @@ export const NOMINAL_PART_INFO: Record<InspectablePartId, NominalPartInfo> = {
 export interface HoverInfo extends NominalPartInfo {
   screenX: number;
   screenY: number;
+  actionHint?: string;
 }
 
 export interface Workbench3DSnapshot {
@@ -97,6 +146,7 @@ export interface Workbench3DSnapshot {
   stage: WorkbenchStage;
   selectedNode: NodeId;
   selectedFrequencyHz: number;
+  stagedHypothesis: HypothesisId | null;
   isMeasuring: boolean;
   reducedMotion: boolean;
 }
@@ -111,6 +161,41 @@ export interface Workbench3DMetrics {
   renderMode: 'on-demand';
 }
 
+export function isDiagnosableComponentId(id: InspectablePartId): id is DiagnosableComponentId {
+  return id === 'R1' || id === 'R2' || id === 'C1' || id === 'C2';
+}
+
+export function getHoverPartInfo(
+  partId: InspectablePartId,
+  session: SessionState,
+): { info: NominalPartInfo; actionHint?: string } {
+  const base = NOMINAL_PART_INFO[partId];
+  if (!session.outcome) {
+    return {
+      info: base,
+      actionHint: isDiagnosableComponentId(partId)
+        ? `Click to stage ${COMPONENT_TO_HYPOTHESIS[partId]} for diagnosis`
+        : partId === 'TP_A' || partId === 'TP_OUT'
+          ? 'Click to move red probe here'
+          : undefined,
+    };
+  }
+
+  const trueComp = HYPOTHESIS_TO_COMPONENT[session.outcome.true_hypothesis_id];
+  if (trueComp && partId === trueComp) {
+    const summary = HYPOTHESIS_PHYSICAL_SUMMARY[session.outcome.true_hypothesis_id];
+    return {
+      info: {
+        ...base,
+        nominalSpec: `Printed: ${summary.nominalValue.split(' (')[0]} · Revealed: ${summary.actualValue.split(' (')[0]}`,
+        detail: `Ground truth revealed after outcome (${session.outcome.true_hypothesis_id}). ${summary.actualValue}.`,
+      },
+    };
+  }
+
+  return { info: base };
+}
+
 export function getRevealedFaultHypothesis(session: SessionState): HypothesisId | null {
   if (!session.outcome) {
     return null;
@@ -118,11 +203,11 @@ export function getRevealedFaultHypothesis(session: SessionState): HypothesisId 
   return session.outcome.true_hypothesis_id;
 }
 
-export function getAmbiguousComponentIds(session: SessionState): Array<'R1' | 'R2' | 'C1' | 'C2'> {
+export function getAmbiguousComponentIds(session: SessionState): DiagnosableComponentId[] {
   if (session.outcome) {
     return [];
   }
-  const set = new Set<'R1' | 'R2' | 'C1' | 'C2'>();
+  const set = new Set<DiagnosableComponentId>();
   for (const group of session.ambiguity_groups) {
     for (const id of group) {
       if (id === 'H1') set.add('R1');

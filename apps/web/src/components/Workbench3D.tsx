@@ -1,7 +1,14 @@
 import { Component, type ReactNode, useEffect, useRef, useState } from 'react';
-import type { CatalogResponse, NodeId, SessionState } from '../types/api';
-import { isWebGLAvailable, WorkbenchEngine } from '../workbench3d/WorkbenchEngine';
-import type { HoverInfo, WorkbenchStage } from '../workbench3d/sceneTypes';
+import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../types/api';
+import {
+  COMPONENT_TO_HYPOTHESIS,
+  type DiagnosableComponentId,
+  type HoverInfo,
+  type Workbench3DMetrics,
+  type WorkbenchStage,
+} from '../workbench3d/sceneTypes';
+import { isWebGLAvailable } from '../workbench3d/webglDetect';
+import type { WorkbenchEngine } from '../workbench3d/WorkbenchEngine';
 import { SchematicSvg } from './SchematicSvg';
 
 interface ErrorBoundaryState {
@@ -32,11 +39,13 @@ export interface Workbench3DProps {
   stage: WorkbenchStage;
   selectedNode: NodeId;
   selectedFrequencyHz: number;
+  stagedHypothesis: HypothesisId | null;
   isSubmitting: boolean;
   resetSignal: number;
   onSelectNode: (node: NodeId) => void;
   onSelectFrequency: (freqHz: number) => void;
   onQuickMeasure: () => void;
+  onStageComponentHypothesis?: (hypId: HypothesisId) => void;
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -62,51 +71,106 @@ export function Workbench3D({
   stage,
   selectedNode,
   selectedFrequencyHz,
+  stagedHypothesis,
   isSubmitting,
   resetSignal,
   onSelectNode,
   onSelectFrequency,
   onQuickMeasure,
+  onStageComponentHypothesis,
 }: Workbench3DProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<WorkbenchEngine | null>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [webglSupported] = useState(() => isWebGLAvailable());
   const [webglFailed, setWebglFailed] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
 
-  const callbacksRef = useRef({ onSelectNode, onSelectFrequency, onQuickMeasure });
-  callbacksRef.current = { onSelectNode, onSelectFrequency, onQuickMeasure };
+  const callbacksRef = useRef({
+    onSelectNode,
+    onSelectFrequency,
+    onQuickMeasure,
+    onStageComponentHypothesis,
+  });
+  callbacksRef.current = {
+    onSelectNode,
+    onSelectFrequency,
+    onQuickMeasure,
+    onStageComponentHypothesis,
+  };
 
-  const initialSnapshotRef = useRef({
+  const latestSnapshotRef = useRef({
     catalog,
     session,
     stage,
     selectedNode,
     selectedFrequencyHz,
+    stagedHypothesis,
     isMeasuring: isSubmitting,
     reducedMotion,
   });
+  latestSnapshotRef.current = {
+    catalog,
+    session,
+    stage,
+    selectedNode,
+    selectedFrequencyHz,
+    stagedHypothesis,
+    isMeasuring: isSubmitting,
+    reducedMotion,
+  };
 
   useEffect(() => {
     if (!webglSupported || !mountRef.current) {
       return;
     }
-    try {
-      const engine = new WorkbenchEngine(mountRef.current, initialSnapshotRef.current, {
-        onHover: (info) => setHoverInfo(info),
-        onSelectNode: (node) => callbacksRef.current.onSelectNode(node),
-        onSelectFrequency: (freq) => callbacksRef.current.onSelectFrequency(freq),
-        onQuickMeasure: () => callbacksRef.current.onQuickMeasure(),
+    let cancelled = false;
+    let instance: WorkbenchEngine | null = null;
+
+    const applyMetrics = (metrics: Workbench3DMetrics) => {
+      const el = containerRef.current;
+      if (!el) return;
+      el.dataset.perfFps = String(metrics.fps);
+      el.dataset.perfMs = String(metrics.avgFrameMs);
+      el.dataset.perfCalls = String(metrics.drawCalls);
+      el.dataset.perfTris = String(metrics.triangles);
+      el.dataset.perfDpr = String(metrics.pixelRatio);
+      el.dataset.perfRenderer = metrics.rendererInfo;
+    };
+
+    void import('../workbench3d/WorkbenchEngine')
+      .then(({ WorkbenchEngine: EngineCtor }) => {
+        if (cancelled || !mountRef.current) return;
+        instance = new EngineCtor(mountRef.current, latestSnapshotRef.current, {
+          onHover: (info) => setHoverInfo(info),
+          onSelectNode: (node) => callbacksRef.current.onSelectNode(node),
+          onSelectFrequency: (freq) => callbacksRef.current.onSelectFrequency(freq),
+          onQuickMeasure: () => callbacksRef.current.onQuickMeasure(),
+          onSelectComponent: (partId: DiagnosableComponentId) => {
+            callbacksRef.current.onStageComponentHypothesis?.(COMPONENT_TO_HYPOTHESIS[partId]);
+          },
+          onMetrics: applyMetrics,
+        });
+        engineRef.current = instance;
+        setEngineReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWebglFailed(true);
+        }
       });
-      engineRef.current = engine;
-      return () => {
-        engine.dispose();
-        engineRef.current = null;
-      };
-    } catch {
-      setWebglFailed(true);
-    }
+
+    return () => {
+      cancelled = true;
+      if (instance) {
+        instance.dispose();
+        instance = null;
+      }
+      engineRef.current = null;
+      setEngineReady(false);
+    };
   }, [webglSupported]);
 
   useEffect(() => {
@@ -116,10 +180,20 @@ export function Workbench3D({
       stage,
       selectedNode,
       selectedFrequencyHz,
+      stagedHypothesis,
       isMeasuring: isSubmitting,
       reducedMotion,
     });
-  }, [catalog, session, stage, selectedNode, selectedFrequencyHz, isSubmitting, reducedMotion]);
+  }, [
+    catalog,
+    session,
+    stage,
+    selectedNode,
+    selectedFrequencyHz,
+    stagedHypothesis,
+    isSubmitting,
+    reducedMotion,
+  ]);
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -151,12 +225,18 @@ export function Workbench3D({
 
   return (
     <WebGLErrorBoundary fallback={fallbackView}>
-      <div className="wb3d-container" data-testid="workbench-3d">
+      <div ref={containerRef} className="wb3d-container" data-testid="workbench-3d">
         <div ref={mountRef} className="wb3d-canvas-host" />
 
-        {stage === 'active' && (
+        {!engineReady && (
+          <div className="wb3d-loading-overlay" role="status" aria-live="polite">
+            Loading 3D workbench…
+          </div>
+        )}
+
+        {stage === 'active' && engineReady && (
           <div className="wb3d-hint" aria-hidden="true">
-            Drag to orbit · Scroll to zoom · Click or drag red probe to TP-A / TP-OUT
+            Drag to orbit · Scroll to zoom · Drag red probe to TP-A / TP-OUT · Click part to diagnose
           </div>
         )}
 
@@ -166,11 +246,11 @@ export function Workbench3D({
             role="status"
             style={{
               left: Math.min(
-                typeof window !== 'undefined' ? window.innerWidth - 270 : 600,
+                typeof window !== 'undefined' ? window.innerWidth - 280 : 600,
                 Math.max(12, hoverInfo.screenX + 16),
               ),
               top: Math.min(
-                typeof window !== 'undefined' ? window.innerHeight - 110 : 400,
+                typeof window !== 'undefined' ? window.innerHeight - 132 : 400,
                 Math.max(12, hoverInfo.screenY - 12),
               ),
             }}
@@ -178,6 +258,9 @@ export function Workbench3D({
             <div className="wb3d-tooltip-title">{hoverInfo.title}</div>
             <div className="wb3d-tooltip-spec mono">{hoverInfo.nominalSpec}</div>
             <div className="wb3d-tooltip-detail">{hoverInfo.detail}</div>
+            {hoverInfo.actionHint && (
+              <div className="wb3d-tooltip-action">{hoverInfo.actionHint}</div>
+            )}
           </div>
         )}
       </div>

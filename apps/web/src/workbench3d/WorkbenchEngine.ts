@@ -6,8 +6,11 @@ import { buildMultimeterAndProbe, type MultimeterHandle } from './multimeterBuil
 import { buildSallenKeyPcb, type PcbHandle } from './pcbBuilder';
 import {
   getAmbiguousComponentIds,
+  getHoverPartInfo,
   getRevealedFaultHypothesis,
-  NOMINAL_PART_INFO,
+  HYPOTHESIS_TO_COMPONENT,
+  isDiagnosableComponentId,
+  type DiagnosableComponentId,
   type HoverInfo,
   type InspectablePartId,
   type Workbench3DMetrics,
@@ -26,31 +29,22 @@ export interface WorkbenchEngineCallbacks {
   onSelectNode?: (node: NodeId) => void;
   onSelectFrequency?: (freqHz: number) => void;
   onQuickMeasure?: () => void;
+  onSelectComponent?: (partId: DiagnosableComponentId) => void;
+  onMetrics?: (metrics: Workbench3DMetrics) => void;
 }
 
 const CAMERA_WELCOME = {
-  pos: new THREE.Vector3(0.42, 6.2, 10.6),
-  target: new THREE.Vector3(0.2, 0.22, -0.58),
+  pos: new THREE.Vector3(0.24, 5.75, 11.4),
+  target: new THREE.Vector3(0.05, 0.25, -0.82),
 };
 
 const CAMERA_ACTIVE = {
-  pos: new THREE.Vector3(0.32, 8.9, 8.75),
-  target: new THREE.Vector3(0.32, 0.2, 0.35),
+  pos: new THREE.Vector3(0.08, 7.85, 8.2),
+  target: new THREE.Vector3(0.08, 0.2, 0.22),
 };
 
-const PROBE_REST_POS = new THREE.Vector3(0.6, 0.09, 2.38);
-
-export function isWebGLAvailable(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl')),
-    );
-  } catch {
-    return false;
-  }
-}
+const PROBE_REST_POS = new THREE.Vector3(0.55, 0.09, 2.38);
+const CATALOG_FREQS = [500, 1591.549431, 5000] as const;
 
 export class WorkbenchEngine {
   private readonly container: HTMLElement;
@@ -62,6 +56,10 @@ export class WorkbenchEngine {
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly envRT: THREE.WebGLRenderTarget;
   private readonly matTexture: THREE.CanvasTexture;
+  private readonly deskGeo: THREE.PlaneGeometry;
+  private readonly deskMat: THREE.MeshStandardMaterial;
+  private readonly matGeo: THREE.BoxGeometry;
+  private readonly matMat: THREE.MeshStandardMaterial;
   private readonly pcb: PcbHandle;
   private readonly dmm: MultimeterHandle;
 
@@ -73,6 +71,9 @@ export class WorkbenchEngine {
   private snapshot: Workbench3DSnapshot;
   private disposed = false;
   private rafId: number | null = null;
+  private idlePulseTimer: number | null = null;
+  private resizeTimer: number | null = null;
+  private lastSize = { width: 0, height: 0 };
   private lastTime = performance.now();
   private animClock = 0;
 
@@ -81,12 +82,17 @@ export class WorkbenchEngine {
   private probePos = PROBE_REST_POS.clone();
   private probeGoal = PROBE_REST_POS.clone();
   private isDraggingProbe = false;
+  private dragPointerId: number | null = null;
+  private dragHoverNode: NodeId | null = null;
   private pointerDownPos = new THREE.Vector2();
   private lastOutcomeKey: string | null = null;
+  private lastSessionId: string;
 
-  // Lightweight rolling performance telemetry
+  // Rolling telemetry (pushed to window + callback at ~400ms cadence)
   private frameSamples: number[] = [];
+  private lastMetricsPush = 0;
   private pixelRatio = 1;
+  private rendererInfo = 'WebGL';
   private resizeObserver: ResizeObserver;
 
   constructor(
@@ -96,12 +102,14 @@ export class WorkbenchEngine {
   ) {
     this.container = container;
     this.snapshot = initialSnapshot;
+    this.lastSessionId = initialSnapshot.session.session_id;
     this.callbacks = callbacks;
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
+    this.lastSize = { width, height };
 
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'default',
@@ -111,34 +119,47 @@ export class WorkbenchEngine {
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.97;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D Sallen-Key Electronics Workbench');
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.setAttribute(
+      'aria-label',
+      'Interactive 3D Sallen-Key Electronics Workbench',
+    );
     container.appendChild(this.renderer.domElement);
+
+    const gl = this.renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.rendererInfo = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'WebGL';
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xdad4c8);
-    this.scene.fog = new THREE.Fog(0xdad4c8, 18, 34);
+    this.scene.fog = new THREE.Fog(0xdad4c8, 19, 36);
 
-    // Offline studio lighting via RoomEnvironment (zero HDR CDN downloads)
+    // Offline studio lighting via RoomEnvironment (zero CDN HDR downloads)
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.52;
+    this.scene.environmentIntensity = 0.5;
 
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.2, 60);
-    const startCam = initialSnapshot.stage === 'welcome' ? CAMERA_WELCOME : CAMERA_ACTIVE;
+    const startCam = this.computeFramedCamera(
+      initialSnapshot.stage === 'welcome' ? CAMERA_WELCOME : CAMERA_ACTIVE,
+      width / height,
+    );
     this.camera.position.copy(startCam.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(startCam.target);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.075;
-    this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 14.5;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 4.0;
+    this.controls.maxDistance = 15.5;
     this.controls.minPolarAngle = 0.22;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.14;
     this.controls.minAzimuthAngle = -0.95;
@@ -146,42 +167,48 @@ export class WorkbenchEngine {
     this.controls.update();
 
     // Daylight bench illumination
-    const hemi = new THREE.HemisphereLight(0xf6f9fc, 0xbab3a4, 0.95);
+    const hemi = new THREE.HemisphereLight(0xf6f9fc, 0xbab3a4, 0.96);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7ea, 1.45);
-    keyLight.position.set(5.5, 9.5, 6.2);
+    const keyLight = new THREE.DirectionalLight(0xfff7ea, 1.42);
+    keyLight.position.set(5.4, 9.6, 6.4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 24;
-    keyLight.shadow.camera.left = -7;
-    keyLight.shadow.camera.right = 7;
-    keyLight.shadow.camera.top = 5;
-    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.camera.left = -7.2;
+    keyLight.shadow.camera.right = 7.2;
+    keyLight.shadow.camera.top = 5.2;
+    keyLight.shadow.camera.bottom = -5.2;
     keyLight.shadow.bias = -0.0005;
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd7e7f5, 0.45);
+    const fillLight = new THREE.DirectionalLight(0xd7e7f5, 0.44);
     fillLight.position.set(-6, 4.5, -3);
     this.scene.add(fillLight);
 
     // Drafting desk + ESD anti-static cutting mat
-    const desk = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 24),
-      new THREE.MeshStandardMaterial({ color: 0xddd6c9, roughness: 0.9, metalness: 0.0 }),
-    );
+    this.deskGeo = new THREE.PlaneGeometry(36, 24);
+    this.deskMat = new THREE.MeshStandardMaterial({
+      color: 0xddd6c9,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+    const desk = new THREE.Mesh(this.deskGeo, this.deskMat);
     desk.rotation.x = -Math.PI / 2;
     desk.position.y = -0.025;
     desk.receiveShadow = true;
     this.scene.add(desk);
 
     this.matTexture = createCuttingMatTexture();
-    const matMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(11.8, 0.028, 7.2),
-      new THREE.MeshStandardMaterial({ map: this.matTexture, roughness: 0.86, metalness: 0.0 }),
-    );
-    matMesh.position.set(0.5, -0.014, 0.15);
+    this.matGeo = new THREE.BoxGeometry(12.2, 0.028, 7.2);
+    this.matMat = new THREE.MeshStandardMaterial({
+      map: this.matTexture,
+      roughness: 0.86,
+      metalness: 0.0,
+    });
+    const matMesh = new THREE.Mesh(this.matGeo, this.matMat);
+    matMesh.position.set(0.15, -0.014, 0.14);
     matMesh.receiveShadow = true;
     this.scene.add(matMesh);
 
@@ -195,6 +222,12 @@ export class WorkbenchEngine {
     this.probeGoal = this.getTargetProbeWorld(initialSnapshot);
     this.probePos.copy(this.probeGoal);
     this.dmm.probeGroup.position.copy(this.probePos);
+    this.dmm.setControlState(
+      initialSnapshot.stage === 'active',
+      initialSnapshot.selectedFrequencyHz,
+      0.016,
+      true,
+    );
     this.dmm.updateBlackCable(this.pcb.gndClipWorld);
     this.dmm.updateRedCable(this.probePos);
     this.syncVisualState();
@@ -206,12 +239,27 @@ export class WorkbenchEngine {
     dom.addEventListener('pointermove', this.handlePointerMove);
     dom.addEventListener('pointerdown', this.handlePointerDown);
     dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('pointercancel', this.handlePointerCancel);
     dom.addEventListener('pointerleave', this.handlePointerLeave);
+    window.addEventListener('blur', this.handleWindowBlur);
 
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver = new ResizeObserver(() => this.scheduleResize());
     this.resizeObserver.observe(container);
 
     this.requestRender();
+  }
+
+  private computeFramedCamera(
+    base: { pos: THREE.Vector3; target: THREE.Vector3 },
+    aspect: number,
+  ): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    // Gently pull camera back on narrower viewports so R1/Vin and full DMM never clip
+    const scale = Math.max(1.0, Math.min(1.85, 1.48 / Math.max(aspect, 0.72)));
+    const offset = base.pos.clone().sub(base.target).multiplyScalar(scale);
+    return {
+      pos: base.target.clone().add(offset),
+      target: base.target.clone(),
+    };
   }
 
   private getTargetProbeWorld(snap: Workbench3DSnapshot): THREE.Vector3 {
@@ -223,34 +271,38 @@ export class WorkbenchEngine {
 
   public updateSnapshot(next: Workbench3DSnapshot): void {
     const prevStage = this.snapshot.stage;
+    const prevHadOutcome = Boolean(this.lastOutcomeKey);
+    const sessionChanged = next.session.session_id !== this.lastSessionId;
     this.snapshot = next;
+    this.lastSessionId = next.session.session_id;
 
-    // Smooth camera swoop on Welcome → Active transition
+    const aspect = Math.max(this.lastSize.width, 320) / Math.max(this.lastSize.height, 240);
+
+    // Smooth camera swoop only on explicit stage transitions or reset after outcome
     if (prevStage === 'welcome' && next.stage === 'active') {
-      this.transitionCamera(CAMERA_ACTIVE.pos, CAMERA_ACTIVE.target);
+      const framed = this.computeFramedCamera(CAMERA_ACTIVE, aspect);
+      this.transitionCamera(framed.pos, framed.target);
     } else if (prevStage === 'active' && next.stage === 'welcome') {
-      this.transitionCamera(CAMERA_WELCOME.pos, CAMERA_WELCOME.target);
+      const framed = this.computeFramedCamera(CAMERA_WELCOME, aspect);
+      this.transitionCamera(framed.pos, framed.target);
+    } else if (sessionChanged && prevHadOutcome && next.stage === 'active') {
+      const framed = this.computeFramedCamera(CAMERA_ACTIVE, aspect);
+      this.transitionCamera(framed.pos, framed.target);
     }
 
     // Gentle focus on revealed fault component strictly AFTER outcome !== null
-    const outcomeKey = next.session.outcome ? `${next.session.session_id}:${next.session.outcome.true_hypothesis_id}` : null;
+    const outcomeKey = next.session.outcome
+      ? `${next.session.session_id}:${next.session.outcome.true_hypothesis_id}`
+      : null;
     if (outcomeKey && outcomeKey !== this.lastOutcomeKey) {
       this.lastOutcomeKey = outcomeKey;
       const hyp = next.session.outcome!.true_hypothesis_id;
-      const faultTarget =
-        hyp === 'H1'
-          ? this.pcb.faultTargetsWorld.R1
-          : hyp === 'H2'
-            ? this.pcb.faultTargetsWorld.R2
-            : hyp === 'H3'
-              ? this.pcb.faultTargetsWorld.C1
-              : hyp === 'H4'
-                ? this.pcb.faultTargetsWorld.C2
-                : null;
+      const comp = HYPOTHESIS_TO_COMPONENT[hyp];
+      const faultTarget = comp ? this.pcb.faultTargetsWorld[comp] : null;
       if (faultTarget) {
         this.transitionCamera(
-          new THREE.Vector3(faultTarget.x + 0.55, 3.85, faultTarget.z + 3.45),
-          new THREE.Vector3(faultTarget.x + 0.35, 0.3, faultTarget.z),
+          new THREE.Vector3(faultTarget.x + 0.6, 4.15, faultTarget.z + 3.85),
+          new THREE.Vector3(faultTarget.x + 0.35, 0.28, faultTarget.z),
         );
       }
     } else if (!outcomeKey) {
@@ -266,8 +318,10 @@ export class WorkbenchEngine {
   }
 
   public resetView(): void {
-    const goal = this.snapshot.stage === 'welcome' ? CAMERA_WELCOME : CAMERA_ACTIVE;
-    this.transitionCamera(goal.pos, goal.target);
+    const aspect = Math.max(this.lastSize.width, 320) / Math.max(this.lastSize.height, 240);
+    const base = this.snapshot.stage === 'welcome' ? CAMERA_WELCOME : CAMERA_ACTIVE;
+    const framed = this.computeFramedCamera(base, aspect);
+    this.transitionCamera(framed.pos, framed.target);
   }
 
   private transitionCamera(pos: THREE.Vector3, target: THREE.Vector3): void {
@@ -285,13 +339,33 @@ export class WorkbenchEngine {
     this.requestRender();
   }
 
+  private getAvailableNodes(): NodeId[] {
+    const set = new Set<NodeId>();
+    for (const id of this.snapshot.session.available_measurements) {
+      const def = this.snapshot.catalog.measurements.find((m) => m.id === id);
+      if (def) set.add(def.node);
+    }
+    return Array.from(set);
+  }
+
+  private getStagedComponent(): DiagnosableComponentId | null {
+    if (!this.snapshot.stagedHypothesis) return null;
+    return HYPOTHESIS_TO_COMPONENT[this.snapshot.stagedHypothesis] ?? null;
+  }
+
+  private getOutcomeSelectedComponent(): DiagnosableComponentId | null {
+    const sel = this.snapshot.session.outcome?.selected_hypothesis_id;
+    if (!sel) return null;
+    return HYPOTHESIS_TO_COMPONENT[sel] ?? null;
+  }
+
   private syncVisualState(): void {
     const snap = this.snapshot;
     const recNode: NodeId | null = snap.session.recommendation
-      ? (snap.catalog.measurements.find((m) => m.id === snap.session.recommendation!.measurement_id)?.node ?? null)
+      ? (snap.catalog.measurements.find((m) => m.id === snap.session.recommendation!.measurement_id)
+          ?.node ?? null)
       : null;
 
-    // Last reading strictly for the selected node (or most recent overall if none yet on that node)
     const nodeReadings = snap.session.history.filter((h) => h.node === snap.selectedNode);
     const latest =
       nodeReadings.length > 0
@@ -308,7 +382,9 @@ export class WorkbenchEngine {
           : snap.session.status === 'insufficient_evidence'
             ? 'LOW EVIDENCE'
             : snap.session.status === 'diagnosed'
-              ? 'DIAGNOSED'
+              ? snap.session.outcome?.is_correct
+                ? 'CORRECT DIAG.'
+                : 'INCORRECT DIAG.'
               : snap.session.status === 'abstained'
                 ? 'ABSTAINED'
                 : 'READY';
@@ -326,9 +402,14 @@ export class WorkbenchEngine {
 
     this.pcb.updateState({
       selectedNode: snap.selectedNode,
+      availableNodes: snap.stage === 'active' ? this.getAvailableNodes() : [],
+      dragHoverNode: this.dragHoverNode,
       recommendedNode: snap.stage === 'active' ? recNode : null,
       ambiguousParts: snap.stage === 'active' ? getAmbiguousComponentIds(snap.session) : [],
+      stagedComponent: snap.stage === 'active' ? this.getStagedComponent() : null,
       revealedFault: getRevealedFaultHypothesis(snap.session),
+      selectedOutcomeComponent: this.getOutcomeSelectedComponent(),
+      outcomeIsCorrect: snap.session.outcome ? snap.session.outcome.is_correct : null,
       pulsePhase: this.animClock,
       contactNode: snap.stage === 'active' ? snap.selectedNode : null,
     });
@@ -349,21 +430,43 @@ export class WorkbenchEngine {
     this.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private releaseProbeDrag(): void {
+    if (!this.isDraggingProbe) return;
+    if (this.dragPointerId !== null) {
+      try {
+        this.renderer.domElement.releasePointerCapture(this.dragPointerId);
+      } catch {
+        // Ignore if pointer already released
+      }
+      this.dragPointerId = null;
+    }
+    this.isDraggingProbe = false;
+    this.dragHoverNode = null;
+    this.controls.enabled = true;
+    this.renderer.domElement.style.cursor = 'grab';
+  }
+
   private handlePointerMove = (event: PointerEvent) => {
     if (this.disposed) return;
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // Probe drag across horizontal plane with live flexible cable + auto-snap preview
     if (this.isDraggingProbe) {
       if (this.raycaster.ray.intersectPlane(this.dragPlane, this.dragPoint)) {
         this.probePos.set(
-          THREE.MathUtils.clamp(this.dragPoint.x, -3.2, 2.2),
+          THREE.MathUtils.clamp(this.dragPoint.x, -3.5, 2.3),
           0.62,
-          THREE.MathUtils.clamp(this.dragPoint.z, -1.6, 1.8),
+          THREE.MathUtils.clamp(this.dragPoint.z, -1.7, 2.1),
         );
+        const distA = this.probePos.distanceTo(this.pcb.tpAWorld);
+        const distOut = this.probePos.distanceTo(this.pcb.tpOutWorld);
+        const nearestDist = Math.min(distA, distOut);
+        this.dragHoverNode = nearestDist <= 1.6 ? (distA < distOut ? 'A' : 'VOUT') : null;
+
         this.dmm.probeGroup.position.copy(this.probePos);
         this.dmm.updateRedCable(this.probePos);
+        this.renderer.shadowMap.needsUpdate = true;
+        this.syncVisualState();
         this.requestRender();
       }
       return;
@@ -388,11 +491,18 @@ export class WorkbenchEngine {
       this.callbacks.onHover?.(null);
       return;
     }
-    if (data.partId && NOMINAL_PART_INFO[data.partId]) {
-      this.renderer.domElement.style.cursor =
-        data.partId === 'TP_A' || data.partId === 'TP_OUT' ? 'pointer' : 'help';
+    if (data.partId) {
+      const { info, actionHint } = getHoverPartInfo(data.partId, this.snapshot.session);
+      const isClickable =
+        data.partId === 'TP_A' ||
+        data.partId === 'TP_OUT' ||
+        (this.snapshot.stage === 'active' &&
+          !this.snapshot.session.outcome &&
+          isDiagnosableComponentId(data.partId));
+      this.renderer.domElement.style.cursor = isClickable ? 'pointer' : 'help';
       this.callbacks.onHover?.({
-        ...NOMINAL_PART_INFO[data.partId],
+        ...info,
+        actionHint: this.snapshot.stage === 'active' ? actionHint : undefined,
         screenX: event.clientX,
         screenY: event.clientY,
       });
@@ -417,6 +527,12 @@ export class WorkbenchEngine {
       const probeHits = this.raycaster.intersectObjects(this.dmm.interactables, false);
       if (probeHits.length > 0 && probeHits[0].object.userData.isProbeHandle) {
         this.isDraggingProbe = true;
+        this.dragPointerId = event.pointerId;
+        try {
+          this.renderer.domElement.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore if unsupported
+        }
         this.controls.enabled = false;
         this.renderer.domElement.style.cursor = 'grabbing';
         this.callbacks.onHover?.(null);
@@ -428,59 +544,122 @@ export class WorkbenchEngine {
     if (this.disposed) return;
 
     if (this.isDraggingProbe) {
-      this.isDraggingProbe = false;
-      this.controls.enabled = true;
-      this.renderer.domElement.style.cursor = 'grab';
-
-      // Auto-snap to nearest valid test turret (TP-A or TP-OUT)
       const distA = this.probePos.distanceTo(this.pcb.tpAWorld);
       const distOut = this.probePos.distanceTo(this.pcb.tpOutWorld);
-      const snapped: NodeId = distA < distOut ? 'A' : 'VOUT';
-      this.probeGoal = snapped === 'A' ? this.pcb.tpAWorld.clone() : this.pcb.tpOutWorld.clone();
-      this.callbacks.onSelectNode?.(snapped);
+      const nearestDist = Math.min(distA, distOut);
+      this.releaseProbeDrag();
+
+      if (nearestDist <= 2.1) {
+        const snapped: NodeId = distA < distOut ? 'A' : 'VOUT';
+        this.probeGoal =
+          snapped === 'A' ? this.pcb.tpAWorld.clone() : this.pcb.tpOutWorld.clone();
+        this.callbacks.onSelectNode?.(snapped);
+      } else {
+        // Released away from turrets: glide safely back to current selected node
+        this.probeGoal = this.getTargetProbeWorld(this.snapshot);
+      }
+      this.syncVisualState();
       this.requestRender();
       return;
     }
 
-    // Ignore drags that rotated the camera
-    const moved = Math.hypot(event.clientX - this.pointerDownPos.x, event.clientY - this.pointerDownPos.y);
-    if (moved > 6) return;
+    // Ignore drags that orbited the camera
+    const moved = Math.hypot(
+      event.clientX - this.pointerDownPos.x,
+      event.clientY - this.pointerDownPos.y,
+    );
+    if (moved > 6 || this.snapshot.stage !== 'active') return;
 
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObjects([...this.pcb.interactables, ...this.dmm.interactables], false);
+    const hits = this.raycaster.intersectObjects(
+      [...this.pcb.interactables, ...this.dmm.interactables],
+      false,
+    );
     if (hits.length === 0) return;
 
     const data = hits[0].object.userData as {
+      partId?: InspectablePartId;
       testNode?: NodeId;
       dmmAction?: string;
       freqHz?: number;
     };
-    if (data.testNode && this.snapshot.stage === 'active') {
+
+    if (data.testNode) {
       this.callbacks.onSelectNode?.(data.testNode);
-    } else if (data.dmmAction === 'freq' && typeof data.freqHz === 'number' && this.snapshot.stage === 'active') {
+    } else if (
+      data.partId &&
+      isDiagnosableComponentId(data.partId) &&
+      !this.snapshot.session.outcome
+    ) {
+      this.callbacks.onSelectComponent?.(data.partId);
+    } else if (data.dmmAction === 'freq' && typeof data.freqHz === 'number') {
       this.callbacks.onSelectFrequency?.(data.freqHz);
-    } else if (data.dmmAction === 'toggle-power-or-measure' && this.snapshot.stage === 'active') {
+    } else if (data.dmmAction === 'cycle-freq') {
+      const idx = CATALOG_FREQS.findIndex(
+        (f) => Math.abs(f - this.snapshot.selectedFrequencyHz) < 50,
+      );
+      const nextFreq = CATALOG_FREQS[(idx + 1) % CATALOG_FREQS.length];
+      this.callbacks.onSelectFrequency?.(nextFreq);
+    } else if (data.dmmAction === 'measure') {
       this.callbacks.onQuickMeasure?.();
     }
   };
 
-  private handlePointerLeave = () => {
-    this.callbacks.onHover?.(null);
+  private handlePointerCancel = () => {
+    if (!this.isDraggingProbe) return;
+    this.releaseProbeDrag();
+    this.probeGoal = this.getTargetProbeWorld(this.snapshot);
+    this.syncVisualState();
+    this.requestRender();
   };
+
+  private handleWindowBlur = () => {
+    if (!this.isDraggingProbe) return;
+    this.releaseProbeDrag();
+    this.probeGoal = this.getTargetProbeWorld(this.snapshot);
+    this.syncVisualState();
+    this.requestRender();
+  };
+
+  private handlePointerLeave = () => {
+    if (!this.isDraggingProbe) {
+      this.callbacks.onHover?.(null);
+    }
+  };
+
+  private scheduleResize(): void {
+    if (this.resizeTimer !== null) {
+      window.clearTimeout(this.resizeTimer);
+    }
+    this.resizeTimer = window.setTimeout(() => {
+      this.resizeTimer = null;
+      this.handleResize();
+    }, 80);
+  }
 
   private handleResize(): void {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 320);
     const height = Math.max(this.container.clientHeight, 240);
+    if (width === this.lastSize.width && height === this.lastSize.height) {
+      return;
+    }
+    this.lastSize = { width, height };
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();
   }
 
   private requestRender(): void {
-    if (this.disposed || this.rafId !== null) return;
+    if (this.disposed) return;
+    if (this.idlePulseTimer !== null) {
+      window.clearTimeout(this.idlePulseTimer);
+      this.idlePulseTimer = null;
+    }
+    if (this.rafId !== null) return;
     this.lastTime = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
   }
@@ -490,15 +669,15 @@ export class WorkbenchEngine {
     if (this.disposed) return;
 
     const rawDt = (now - this.lastTime) / 1000;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
     this.lastTime = now;
     this.animClock += dt;
 
-    let keepRunning = false;
+    let activeMotion = false;
 
     // Smooth camera preset transition
     if (this.camGoalPos && this.camGoalTarget) {
-      const k = Math.min(1, dt * 4.5);
+      const k = Math.min(1, dt * 4.8);
       this.camera.position.lerp(this.camGoalPos, k);
       this.controls.target.lerp(this.camGoalTarget, k);
       if (
@@ -510,12 +689,17 @@ export class WorkbenchEngine {
         this.camGoalPos = null;
         this.camGoalTarget = null;
       } else {
-        keepRunning = true;
+        activeMotion = true;
       }
     }
 
-    // DMM rotary selector dial + power LED animation
-    this.dmm.setPowered(this.snapshot.stage === 'active', dt);
+    // Smooth DMM rotary selector dial + frequency button + LED state
+    this.dmm.setControlState(
+      this.snapshot.stage === 'active',
+      this.snapshot.selectedFrequencyHz,
+      dt,
+      this.snapshot.reducedMotion,
+    );
 
     // Smooth lifted probe arc transition + live cable update
     if (!this.isDraggingProbe) {
@@ -524,38 +708,45 @@ export class WorkbenchEngine {
         if (this.snapshot.reducedMotion) {
           this.probePos.copy(this.probeGoal);
         } else {
-          const t = Math.min(1, dt * 7.0);
+          const t = Math.min(1, dt * 7.2);
           this.probePos.lerp(this.probeGoal, t);
           if (dist > 0.4) {
-            this.probePos.y += Math.sin(Math.min(Math.PI, dist)) * dt * 2.2;
+            this.probePos.y += Math.sin(Math.min(Math.PI, dist)) * dt * 2.0;
           }
+          activeMotion = true;
         }
         this.dmm.probeGroup.position.copy(this.probePos);
         this.dmm.updateRedCable(this.probePos);
-        keepRunning = true;
+        this.renderer.shadowMap.needsUpdate = true;
       }
     }
 
-    // Pulse recommendation / ambiguity rings gently on-demand
+    const dampingChanged = this.controls.update();
+    if (dampingChanged) activeMotion = true;
+
     const hasPulse =
       !this.snapshot.reducedMotion &&
       this.snapshot.stage === 'active' &&
-      (Boolean(this.snapshot.session.recommendation) || this.snapshot.session.ambiguity_groups.length > 0);
+      !this.snapshot.session.outcome &&
+      (Boolean(this.snapshot.session.recommendation) ||
+        this.snapshot.session.ambiguity_groups.length > 0);
     if (hasPulse) {
       this.syncPulseOnly();
-      keepRunning = true;
     }
-
-    const dampingChanged = this.controls.update();
-    if (dampingChanged) keepRunning = true;
 
     const frameStart = performance.now();
     this.renderer.render(this.scene, this.camera);
-    const frameMs = performance.now() - frameStart;
-    this.recordMetrics(frameMs, rawDt * 1000);
+    const renderMs = performance.now() - frameStart;
+    this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
 
-    if (keepRunning) {
+    if (activeMotion) {
       this.rafId = requestAnimationFrame(this.tick);
+    } else if (hasPulse) {
+      // Gentle ~24-30 Hz idle pulse loop keeps low-power CPUs cool
+      this.idlePulseTimer = window.setTimeout(() => {
+        this.idlePulseTimer = null;
+        this.requestRender();
+      }, 40);
     }
   };
 
@@ -568,44 +759,59 @@ export class WorkbenchEngine {
 
     this.pcb.updateState({
       selectedNode: this.snapshot.selectedNode,
+      availableNodes: this.getAvailableNodes(),
+      dragHoverNode: this.dragHoverNode,
       recommendedNode: recNode,
       ambiguousParts: getAmbiguousComponentIds(this.snapshot.session),
+      stagedComponent: this.getStagedComponent(),
       revealedFault: getRevealedFaultHypothesis(this.snapshot.session),
+      selectedOutcomeComponent: this.getOutcomeSelectedComponent(),
+      outcomeIsCorrect: this.snapshot.session.outcome
+        ? this.snapshot.session.outcome.is_correct
+        : null,
       pulsePhase: this.animClock,
       contactNode: this.snapshot.selectedNode,
     });
   }
 
-  private recordMetrics(renderMs: number, intervalMs: number): void {
-    if (intervalMs > 1 && intervalMs < 250) {
+  private recordMetrics(
+    renderMs: number,
+    intervalMs: number,
+    now: number,
+    isActiveMotion: boolean,
+  ): void {
+    // Only sample intervals during continuous motion so on-demand idle pauses do not skew FPS.
+    if (isActiveMotion && intervalMs > 4 && intervalMs < 120) {
       this.frameSamples.push(intervalMs);
       if (this.frameSamples.length > 60) this.frameSamples.shift();
     }
     const avg =
       this.frameSamples.length > 0
         ? this.frameSamples.reduce((a, b) => a + b, 0) / this.frameSamples.length
-        : renderMs;
-    const fps = avg > 0 ? Math.min(120, Math.round(1000 / avg)) : 0;
+        : Math.max(renderMs, 16.7);
+    const fps = avg > 0 ? Math.min(60, Math.round(1000 / avg)) : 0;
 
-    // Gentle adaptive DPR downscale on sustained slow frames (e.g., integrated GPU)
-    if (this.frameSamples.length >= 30 && avg > 42 && this.pixelRatio > 1.0) {
+    // Gentle adaptive DPR downscale on sustained slow frames
+    if (this.frameSamples.length >= 24 && avg > 36 && this.pixelRatio > 1.0) {
       this.pixelRatio = 1.0;
       this.renderer.setPixelRatio(this.pixelRatio);
     }
 
-    const gl = this.renderer.getContext();
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const rendererInfo = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'WebGL';
-
-    window.__CIRCUITMEDIC_3D_METRICS__ = {
+    const metrics: Workbench3DMetrics = {
       fps,
-      avgFrameMs: Number(avg.toFixed(2)),
+      avgFrameMs: Number(renderMs.toFixed(2)),
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       pixelRatio: this.pixelRatio,
-      rendererInfo,
+      rendererInfo: this.rendererInfo,
       renderMode: 'on-demand',
     };
+    window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
+
+    if (now - this.lastMetricsPush >= 400) {
+      this.lastMetricsPush = now;
+      this.callbacks.onMetrics?.(metrics);
+    }
   }
 
   public dispose(): void {
@@ -614,17 +820,32 @@ export class WorkbenchEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.idlePulseTimer !== null) {
+      window.clearTimeout(this.idlePulseTimer);
+      this.idlePulseTimer = null;
+    }
+    if (this.resizeTimer !== null) {
+      window.clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
+    this.releaseProbeDrag();
     this.resizeObserver.disconnect();
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointermove', this.handlePointerMove);
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
+    dom.removeEventListener('pointercancel', this.handlePointerCancel);
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
+    window.removeEventListener('blur', this.handleWindowBlur);
     this.controls.removeEventListener('change', this.handleControlChange);
     this.controls.removeEventListener('start', this.handleUserOrbitStart);
     this.controls.dispose();
     this.pcb.dispose();
     this.dmm.dispose();
+    this.deskGeo.dispose();
+    this.deskMat.dispose();
+    this.matGeo.dispose();
+    this.matMat.dispose();
     this.matTexture.dispose();
     this.envRT.dispose();
     this.pmrem.dispose();
