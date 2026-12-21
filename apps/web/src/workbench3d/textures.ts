@@ -22,6 +22,25 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
   return [canvas, ctx];
 }
 
+export function createSoftShadowTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 192;
+  const [canvas, ctx] = makeCanvas(w, h);
+  ctx.clearRect(0, 0, w, h);
+
+  const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.14, w / 2, h / 2, w * 0.5);
+  grad.addColorStop(0, 'rgba(15, 30, 26, 0.34)');
+  grad.addColorStop(0.58, 'rgba(15, 30, 26, 0.16)');
+  grad.addColorStop(1, 'rgba(15, 30, 26, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createCuttingMatTexture(): THREE.CanvasTexture {
   const w = 1024;
   const h = 640;
@@ -30,7 +49,7 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#cad6d2';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle matte noise variation
+  // Subtle matte grain
   ctx.fillStyle = 'rgba(20, 58, 52, 0.025)';
   for (let i = 0; i < 420; i += 1) {
     const x = (i * 97) % w;
@@ -38,8 +57,8 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Minor grid (every 32px)
-  ctx.strokeStyle = 'rgba(24, 62, 56, 0.14)';
+  // Minor grid
+  ctx.strokeStyle = 'rgba(24, 62, 56, 0.13)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 32) {
@@ -52,8 +71,8 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   }
   ctx.stroke();
 
-  // Major grid (every 128px)
-  ctx.strokeStyle = 'rgba(24, 62, 56, 0.28)';
+  // Major grid
+  ctx.strokeStyle = 'rgba(24, 62, 56, 0.25)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 128) {
@@ -67,7 +86,7 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   ctx.stroke();
 
   // Border frame + bottom ruler ticks
-  ctx.strokeStyle = 'rgba(20, 54, 48, 0.45)';
+  ctx.strokeStyle = 'rgba(20, 54, 48, 0.42)';
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
@@ -102,7 +121,7 @@ export function createSilkscreenTexture(): THREE.CanvasTexture {
   ];
 
   // Crisp outer silkscreen border
-  ctx.strokeStyle = 'rgba(244, 241, 230, 0.58)';
+  ctx.strokeStyle = 'rgba(244, 241, 230, 0.6)';
   ctx.lineWidth = 3;
   ctx.setLineDash([12, 7]);
   ctx.strokeRect(24, 24, w - 48, h - 48);
@@ -111,7 +130,7 @@ export function createSilkscreenTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#f4f1e6';
   ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('CM-SK10  ·  UNITY SALLEN-KEY', 52, 66);
+  ctx.fillText('CM-SK10  ·  UNITY SALLEN-KEY', 52, 64);
 
   ctx.textAlign = 'center';
   const drawLabel = (text: string, x: number, z: number, size = 24, color = '#f4f1e6') => {
@@ -124,17 +143,38 @@ export function createSilkscreenTexture(): THREE.CanvasTexture {
   drawLabel('Vin', -2.42, -0.34, 26);
   drawLabel('1 Vrms', -2.42, 0.42, 20, '#cce3dd');
   drawLabel('R1 · 10k', -1.6, -0.38, 25);
-  drawLabel('TP-A', -0.75, 0.5, 24, '#f8e3a2');
+  drawLabel('TP-A', -0.75, 0.52, 24, '#f8e3a2');
   drawLabel('R2 · 10k', 0.05, -0.38, 25);
-  drawLabel('C1 · 10nF', 0.75, -1.36, 25);
+  drawLabel('C1 · 10nF', 0.75, -1.48, 23);
   drawLabel('B', 0.85, -0.26, 24, '#d3e7e1');
   drawLabel('C2', 0.42, 0.78, 24);
   drawLabel('10nF', 0.42, 1.0, 19, '#cce3dd');
-  drawLabel('GND', 0.85, 1.56, 22, '#cce3dd');
-  drawLabel('FOLLOWER', 1.5, -0.36, 20);
+  drawLabel('GND', 0.46, 1.48, 22, '#f8e3a2');
+  drawLabel('FOLLOWER', 1.5, -0.38, 20);
   drawLabel('TP-OUT', 2.16, 0.62, 23, '#f8e3a2');
   drawLabel('Vout', 2.58, -0.18, 24);
   drawLabel('Vout → −', 1.62, 1.24, 19, '#cce3dd');
+
+  // Earth ground symbol next to GND lug
+  const [gx, gy] = toPx(0.18, 1.38);
+  ctx.strokeStyle = '#f8e3a2';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(gx, gy - 12);
+  ctx.lineTo(gx, gy + 2);
+  ctx.moveTo(gx - 14, gy + 2);
+  ctx.lineTo(gx + 14, gy + 2);
+  ctx.moveTo(gx - 9, gy + 8);
+  ctx.lineTo(gx + 9, gy + 8);
+  ctx.moveTo(gx - 4, gy + 14);
+  ctx.lineTo(gx + 4, gy + 14);
+  ctx.stroke();
+
+  // Component nominal disclaimer note at bottom-left
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 16px ui-monospace, Consolas, monospace';
+  ctx.fillStyle = 'rgba(204, 227, 221, 0.8)';
+  ctx.fillText('PRINTED: NOMINAL VALUES', 52, h - 38);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -151,18 +191,22 @@ export function createCapacitorDiscTexture(code: '103' | '203'): THREE.CanvasTex
 
   const grad = ctx.createRadialGradient(96, 86, 12, 128, 128, 128);
   grad.addColorStop(0, '#f2bd80');
-  grad.addColorStop(0.7, '#c77032');
+  grad.addColorStop(0.68, '#c77032');
   grad.addColorStop(1, '#8c4316');
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(128, 128, 124, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#2d1607';
+  ctx.save();
+  ctx.translate(128, 130);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = code === '203' ? '#6d1208' : '#2d1607';
   ctx.font = 'bold 78px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(code, 128, 132);
+  ctx.fillText(code, 0, 0);
+  ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -174,33 +218,133 @@ export function createCapacitorDiscTexture(code: '103' | '203'): THREE.CanvasTex
 export function createOpAmpTopTexture(): THREE.CanvasTexture {
   const size = 256;
   const [canvas, ctx] = makeCanvas(size, size);
-  ctx.fillStyle = '#262b2a';
+  ctx.fillStyle = '#242928';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle moulded border
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
   ctx.lineWidth = 4;
   ctx.strokeRect(10, 10, size - 20, size - 20);
 
-  // Pin-1 dimple on left-top edge
-  ctx.fillStyle = '#9aa8a4';
+  // Semicircular orientation notch on pin-1 (left) edge
+  ctx.fillStyle = '#121514';
   ctx.beginPath();
-  ctx.arc(38, 50, 9, 0, Math.PI * 2);
+  ctx.arc(8, 128, 22, -Math.PI / 2, Math.PI / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(220,224,220,0.35)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Pin-1 recessed dot
+  ctx.fillStyle = '#b4c2be';
+  ctx.beginPath();
+  ctx.arc(46, 50, 10, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#e5e2d8';
-  ctx.font = 'bold 38px ui-monospace, Consolas, monospace';
+  ctx.font = 'bold 36px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('OPAMP', 128, 118);
-  ctx.font = 'bold 34px ui-monospace, Consolas, monospace';
+  ctx.fillText('OPAMP', 132, 114);
+  ctx.font = 'bold 32px ui-monospace, Consolas, monospace';
   ctx.fillStyle = '#9bc2b8';
-  ctx.fillText('×1', 128, 168);
+  ctx.fillText('×1', 132, 162);
 
-  ctx.font = 'bold 28px ui-monospace, Consolas, monospace';
-  ctx.fillStyle = '#c9e0da';
+  ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
+  ctx.fillStyle = '#d3e7e1';
   ctx.textAlign = 'left';
-  ctx.fillText('+', 22, 92);
-  ctx.fillText('−', 22, 194);
+  ctx.fillText('+', 26, 94);
+  ctx.fillText('−', 26, 198);
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
+  ctx.fillText('OUT', 234, 134);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createDmmFaceplateTexture(): THREE.CanvasTexture {
+  // Maps directly onto DMM top housing: width 2.42 (x: -1.21..+1.21), depth 3.12 (z: -1.56..+1.56)
+  const w = 726;
+  const h = 936;
+  const [canvas, ctx] = makeCanvas(w, h);
+  ctx.clearRect(0, 0, w, h);
+
+  const toPx = (x: number, z: number): [number, number] => [
+    ((x + 1.21) / 2.42) * w,
+    ((z + 1.56) / 3.12) * h,
+  ];
+
+  // Header brand + clear Source+Meter descriptor
+  const [, hy] = toPx(0, -1.36);
+  ctx.fillStyle = '#2b302d';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 24px ui-monospace, Consolas, monospace';
+  ctx.fillText('CM-DMM 2026', w / 2, hy + 4);
+  ctx.fillStyle = '#155448';
+  ctx.font = 'bold 17px ui-monospace, Consolas, monospace';
+  ctx.fillText('AC SOURCE 1 Vrms · RMS METER', w / 2, hy + 28);
+
+  // Key labels under frequency buttons (buttons sit at z = -0.22)
+  const freqLabels = ['500 Hz', 'f0 1.59k', '5 kHz'];
+  const keyXs = [-0.66, 0, 0.66];
+  freqLabels.forEach((label, idx) => {
+    const [kx, ky] = toPx(keyXs[idx], -0.02);
+    ctx.fillStyle = '#2e3330';
+    ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
+    ctx.fillText(label, kx, ky + 6);
+  });
+
+  // Dial scale legend around rotary knob centered at (-0.28, 0.56)
+  const [dx, dy] = toPx(-0.28, 0.56);
+  ctx.strokeStyle = 'rgba(40, 48, 45, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(dx, dy, 134, Math.PI * 0.92, Math.PI * 2.08);
+  ctx.stroke();
+
+  const dialMarks: Array<{ angle: number; text: string; color?: string }> = [
+    { angle: -Math.PI * 0.85, text: 'OFF', color: '#8c2918' },
+    { angle: -Math.PI * 0.64, text: '500' },
+    { angle: -Math.PI * 0.5, text: '1.59k', color: '#155448' },
+    { angle: -Math.PI * 0.32, text: '5k' },
+  ];
+  dialMarks.forEach((mark) => {
+    const rTickIn = 122;
+    const rTickOut = 138;
+    ctx.strokeStyle = mark.color ?? '#2e3330';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(dx + Math.cos(mark.angle) * rTickIn, dy + Math.sin(mark.angle) * rTickIn);
+    ctx.lineTo(dx + Math.cos(mark.angle) * rTickOut, dy + Math.sin(mark.angle) * rTickOut);
+    ctx.stroke();
+
+    const rTxt = 166;
+    ctx.fillStyle = mark.color ?? '#2e3330';
+    ctx.font = 'bold 18px ui-monospace, Consolas, monospace';
+    ctx.fillText(mark.text, dx + Math.cos(mark.angle) * rTxt, dy + Math.sin(mark.angle) * rTxt + 6);
+  });
+
+  // Label under MEAS button at (0.72, 0.56)
+  const [mx, my] = toPx(0.72, 0.86);
+  ctx.fillStyle = '#8c2918';
+  ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
+  ctx.fillText('MEAS', mx, my);
+  ctx.fillStyle = '#4e4b42';
+  ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+  ctx.fillText('(SPENDS CR)', mx, my + 20);
+
+  // Banana jack labels
+  const [comX, comY] = toPx(-0.56, 1.43);
+  ctx.fillStyle = '#1e2423';
+  ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
+  ctx.fillText('COM ⏚', comX, comY);
+
+  const [vX, vY] = toPx(0.56, 1.43);
+  ctx.fillStyle = '#a02b18';
+  ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
+  ctx.fillText('VΩ RMS', vX, vY);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -218,7 +362,10 @@ export function paintDmmLcd(canvas: HTMLCanvasElement, params: DmmLcdParams): vo
   if (!params.powered) {
     ctx.fillStyle = '#8b9689';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(20, 30, 22, 0.72)';
+    ctx.strokeStyle = 'rgba(20, 30, 22, 0.25)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = 'rgba(20, 30, 22, 0.78)';
     ctx.font = 'bold 36px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('STANDBY · OFF', w / 2, h / 2 + 12);
@@ -226,15 +373,14 @@ export function paintDmmLcd(canvas: HTMLCanvasElement, params: DmmLcdParams): vo
   }
 
   const isNeg = params.valueV !== null && params.valueV < 0;
-  ctx.fillStyle = isNeg ? '#e3c4bc' : '#c6d1be';
+  ctx.fillStyle = isNeg ? '#e6c1b8' : '#c6d2be';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle recessed inner LCD frame
-  ctx.strokeStyle = isNeg ? 'rgba(130, 35, 25, 0.28)' : 'rgba(30, 46, 32, 0.2)';
+  ctx.strokeStyle = isNeg ? 'rgba(130, 35, 25, 0.34)' : 'rgba(26, 44, 30, 0.24)';
   ctx.lineWidth = 4;
   ctx.strokeRect(6, 6, w - 12, h - 12);
 
-  const ink = isNeg ? '#59160d' : '#1b261d';
+  const ink = isNeg ? '#59160d' : '#18241a';
   ctx.fillStyle = ink;
 
   // Top bar
