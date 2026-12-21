@@ -1,3 +1,4 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import type {
   CatalogResponse,
@@ -12,17 +13,19 @@ import type {
   NominalSignaturesStatus,
 } from '../types/education';
 import {
-  displayNodeLabel,
   formatBits,
   formatExpectedPerCredit,
-  formatFrequencyHz,
-  formatReasonCodeLabel,
+  formatHypothesisShort,
+  formatMeasurementLabel,
+  formatPercent,
+  formatReasonPlain,
   formatStatusLabel,
   formatVoltageV,
 } from '../utils/format';
 import { CompareEvidence } from './CompareEvidence';
 import { DecisionPanel } from './DecisionPanel';
 import { HistoryTable } from './HistoryTable';
+import { HowAiWorks } from './HowAiWorks';
 import { MeasurementOptionsList } from './MeasurementOptionsList';
 import { PosteriorPanel } from './PosteriorPanel';
 
@@ -46,6 +49,7 @@ export interface PracticePanelProps {
   onCancelBoardSelection: () => void;
   onAbstain: () => void;
   onNewSession: () => void;
+  connectionModeLabel?: string;
 }
 
 export function PracticePanel({
@@ -68,13 +72,16 @@ export function PracticePanel({
   onCancelBoardSelection,
   onAbstain,
   onNewSession,
+  connectionModeLabel,
 }: PracticePanelProps) {
   const [showCompare, setShowCompare] = useState(false);
 
+  const isFinished = session.status === 'diagnosed' || session.status === 'abstained';
   const recommended = session.recommendation;
   const recDef = recommended
     ? catalog.measurements.find((m) => m.id === recommended.measurement_id) ?? null
     : null;
+  const recLabel = recDef ? formatMeasurementLabel(recDef.node, recDef.frequency_hz) : null;
   const lastRecord = session.history[session.history.length - 1] ?? null;
 
   return (
@@ -82,8 +89,8 @@ export function PracticePanel({
       <p className="panel-eyebrow">Independent Lab &middot; Free Practice</p>
       <h1 className="panel-title">Probe anywhere on the board</h1>
       <p className="panel-lead">
-        All five hypotheses (H0–H4) start with equal prior probability. Combine output and internal
-        node A measurements within your budget.
+        All {catalog.hypotheses.length} explanations start equally likely: a healthy circuit, or R1,
+        R2, C1, or C2 doubled. Combine output and Node A readings within your credit budget.
       </p>
 
       {isFixtureClient && onScenarioChange && (
@@ -101,7 +108,7 @@ export function PracticePanel({
             }
             disabled={isSubmitting}
           >
-            <option value="standard">Standard (H0–H4)</option>
+            <option value="standard">Standard (all faults)</option>
             <option value="stress_negative_and_abstain">
               Stress: CM-03 negative &amp; abstain
             </option>
@@ -111,13 +118,10 @@ export function PracticePanel({
 
       <div className="practice-meters">
         <span className="credit-badge mono" data-testid="budget-display">
-          {session.budget_remaining} / {session.budget_initial} credits
+          Credits left: {session.budget_remaining} / {session.budget_initial}
         </span>
         <span className="credit-badge" data-testid="session-status">
           {formatStatusLabel(session.status)}
-        </span>
-        <span className="credit-badge mono" data-testid="entropy-display">
-          H = {formatBits(session.entropy_bits)}
         </span>
         <button
           type="button"
@@ -125,14 +129,14 @@ export function PracticePanel({
           onClick={onNewSession}
           disabled={isSubmitting}
         >
-          Reset lab
+          New circuit
         </button>
       </div>
 
       {lastRecord && (
         <div className={`reading-box ${lastRecord.value_v < 0 ? 'is-negative' : ''}`}>
           <div className="reading-meta">
-            {displayNodeLabel(lastRecord.node)} &middot; {formatFrequencyHz(lastRecord.frequency_hz)}
+            {formatMeasurementLabel(lastRecord.node, lastRecord.frequency_hz)}
           </div>
           <div className="reading-val">{formatVoltageV(lastRecord.value_v)}</div>
         </div>
@@ -140,54 +144,42 @@ export function PracticePanel({
 
       {session.ambiguity_groups.length > 0 && (
         <div className="card card-investigate" data-testid="ambiguity-callout">
-          <div className="card-title">Nominal equivalence active</div>
+          <div className="card-title">Tied readings</div>
           <p style={{ margin: 0, fontSize: 12.5 }}>
-            <strong>Tied under nominal model:</strong>{' '}
-            {session.ambiguity_groups.map((g) => g.join(' / ')).join('; ')}.{' '}
+            <strong>Cannot tell apart yet:</strong>{' '}
+            {session.ambiguity_groups
+              .map((g) => g.map((id) => formatHypothesisShort(id)).join(' / '))
+              .join('; ')}
+            .{' '}
             {session.status === 'insufficient_evidence'
-              ? 'Unresolved despite insufficient evidence.'
-              : 'Measure a node that separates these hypotheses.'}
+              ? 'Not enough evidence left to separate them.'
+              : 'Measure a test point that separates these explanations.'}
           </p>
         </div>
       )}
 
-      {recommended && recDef && (
+      {recommended && recDef && recLabel && (
         <div className="card card-investigate">
-          <div className="card-title">
-            Assistant suggestion
-            <span className="pill pill-investigate mono">
-              {formatExpectedPerCredit(recommended.information_per_cost)} (exp.)
-            </span>
-          </div>
-          <p style={{ margin: '0 0 4px', fontSize: 12.5, fontWeight: 700 }}>
-            {recDef.id}: {displayNodeLabel(recDef.node)} @ {formatFrequencyHz(recDef.frequency_hz)}{' '}
-            ({recDef.cost} cr)
+          <div className="card-title">Assistant suggestion</div>
+          <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 700 }}>
+            Try measuring {recLabel}.
           </p>
-          <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--ink-muted)' }}>
-            {formatReasonCodeLabel(recommended.reason_code)} &middot; expected information gain{' '}
-            <span className="mono">{formatBits(recommended.expected_information_bits)}</span>.
+          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--ink-muted)' }}>
+            {formatReasonPlain(recommended.reason_code, recDef.cost)}
           </p>
           <button
             type="button"
             className="btn btn-sm btn-investigate"
-            disabled={
-              isSubmitting ||
-              session.status === 'diagnosed' ||
-              session.status === 'abstained'
-            }
+            disabled={isSubmitting || isFinished}
             onClick={() => onMeasure(recommended.measurement_id)}
           >
-            Measure {recommended.measurement_id}
+            Measure {recLabel} ({recDef.cost} cr)
           </button>
         </div>
       )}
 
       <div className="card">
         <div className="card-title">Available measurements</div>
-        <p className="card-subtitle" style={{ marginBottom: 8 }}>
-          Expected bits and bits / credit are pre-measurement expectations from the server, not
-          information already obtained.
-        </p>
         <MeasurementOptionsList
           catalog={catalog}
           session={session}
@@ -196,6 +188,7 @@ export function PracticePanel({
           showRecommendationHighlight
           serverMeasurementOptions={measurementOptions}
           measurementOptionsStatus={measurementOptionsStatus}
+          showTechnicalMetrics={false}
         />
       </div>
 
@@ -209,7 +202,7 @@ export function PracticePanel({
           aria-expanded={showCompare}
           data-testid="toggle-practice-compare"
         >
-          {showCompare ? 'Hide nominal comparison' : 'Compare against nominal predictions'}
+          {showCompare ? 'Hide circuit comparison' : 'Compare against circuit predictions'}
         </button>
       </div>
 
@@ -235,23 +228,108 @@ export function PracticePanel({
         onAbstain={onAbstain}
         onNewSession={onNewSession}
         isSubmitting={isSubmitting}
+        connectionModeLabel={connectionModeLabel}
       />
 
       <HistoryTable history={session.history} />
+
+      <details className="tech-details" data-testid="advanced-metrics-details">
+        <summary>Advanced model metrics (EIG &amp; server utilities)</summary>
+        <div className="tech-body">
+          <dl>
+            <dt>Remaining entropy</dt>
+            <dd className="mono" data-testid="entropy-display">
+              H = {formatBits(session.entropy_bits)}
+            </dd>
+            {recommended && recDef && (
+              <>
+                <dt>Top recommendation</dt>
+                <dd className="mono">
+                  {recommended.measurement_id} ({recLabel}) · Expected:{' '}
+                  {formatBits(recommended.expected_information_bits)} ·{' '}
+                  {formatExpectedPerCredit(recommended.information_per_cost)}
+                </dd>
+              </>
+            )}
+          </dl>
+
+          {!isFinished &&
+            measurementOptionsStatus === 'ready' &&
+            measurementOptions &&
+            measurementOptions.length > 0 && (
+              <div className="guided-options-box" style={{ marginTop: 10 }}>
+                <p className="guided-options-caption">
+                  <strong>Pre-measurement expected information</strong> (computed by the server — not
+                  information already obtained):
+                </p>
+                <ul className="guided-options-list">
+                  {measurementOptions.map((opt) => {
+                    const def = catalog.measurements.find((m) => m.id === opt.measurement_id);
+                    const optLabel = def
+                      ? formatMeasurementLabel(def.node, def.frequency_hz)
+                      : opt.measurement_id;
+                    return (
+                      <li
+                        key={opt.measurement_id}
+                        className="guided-options-item mono"
+                        data-testid={`meas-option-utility-${opt.measurement_id}`}
+                      >
+                        <span>
+                          {optLabel} ({opt.measurement_id}) · {opt.cost} cr
+                        </span>
+                        <span>
+                          {formatBits(opt.expected_information_bits)} ·{' '}
+                          {formatExpectedPerCredit(opt.information_per_cost)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+          {measurementOptionsStatus === 'loading' && !isFinished && (
+            <p className="meas-options-note" role="status">
+              Loading server-computed expected utilities…
+            </p>
+          )}
+
+          {measurementOptionsStatus === 'unavailable' && !isFinished && (
+            <p
+              className="meas-options-note"
+              role="status"
+              data-testid="measurement-options-unavailable"
+            >
+              Expected measurement utilities are currently unavailable from the server. You can
+              still take any available measurement above.
+            </p>
+          )}
+        </div>
+      </details>
 
       <details className="tech-details">
         <summary>Technical details</summary>
         <div className="tech-body">
           <dl>
             <dt>Tutor note</dt>
-            <dd>{session.tutor.title}: {session.tutor.message}</dd>
+            <dd>
+              {session.tutor.title}: {session.tutor.message}
+            </dd>
             <dt>Threshold</dt>
-            <dd>{(catalog.diagnosis_threshold * 100).toFixed(1)}% (from server catalog)</dd>
+            <dd>{formatPercent(catalog.diagnosis_threshold)} (from server catalog)</dd>
             <dt>Noise model</dt>
             <dd>σ = {(catalog.noise_sigma_v * 1000).toFixed(0)} mV Gaussian additive</dd>
+            {connectionModeLabel && (
+              <>
+                <dt>Connection mode</dt>
+                <dd>{connectionModeLabel}</dd>
+              </>
+            )}
           </dl>
         </div>
       </details>
+
+      <HowAiWorks session={session} catalog={catalog} suppressLiveMetrics={false} />
     </div>
   );
 }

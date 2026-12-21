@@ -1,6 +1,16 @@
 // Pure display-only formatting helpers. Never round or mutate stored API state.
+// LicenseRef-MITNC-1.0
 
-import type { CircuitNodeId, ComponentUnit, HypothesisId, RecommendationReasonCode, SessionStatus } from '../types/api';
+import type {
+  CatalogResponse,
+  CircuitNodeId,
+  ComponentUnit,
+  HypothesisId,
+  MeasurementId,
+  NodeId,
+  RecommendationReasonCode,
+  SessionStatus,
+} from '../types/api';
 
 export function displayNodeLabel(node: CircuitNodeId): string {
   switch (node) {
@@ -65,16 +75,41 @@ export function formatExpectedPerCredit(bitsPerCredit: number): string {
   return `${safe.toFixed(3)} bits / cr`;
 }
 
+export function formatVoltageCompact(valueV: number): string {
+  const abs = Math.abs(valueV);
+  const decimals = abs >= 0.1 ? 2 : 3;
+  const sign = valueV < 0 ? '-' : '';
+  return `${sign}${abs.toFixed(decimals)} V`;
+}
+
+export function formatMeasurementLabel(node: NodeId, freqHz: number): string {
+  const nodeName = node === 'A' ? 'Node A' : 'Output';
+  let freqText: string;
+  if (freqHz < 1000) {
+    freqText = `${Math.round(freqHz)} Hz`;
+  } else if (freqHz < 10000) {
+    freqText = `${(freqHz / 1000).toFixed(2).replace(/\.?0+$/, '')} kHz`;
+  } else {
+    freqText = `${(freqHz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
+  }
+  return `${nodeName} · ${freqText}`;
+}
+
+export function formatMeasurementShort(id: MeasurementId, catalog: CatalogResponse): string {
+  const def = catalog.measurements.find((m) => m.id === id);
+  return def ? formatMeasurementLabel(def.node, def.frequency_hz) : id;
+}
+
 export function formatStatusLabel(status: SessionStatus): string {
   switch (status) {
     case 'collecting':
-      return 'Collecting Evidence';
+      return 'Gathering readings';
     case 'ambiguous':
-      return 'Nominal Ambiguity';
+      return 'Tied readings';
     case 'ready':
-      return 'Ready to Diagnose';
+      return 'Ready to diagnose';
     case 'insufficient_evidence':
-      return 'Insufficient Evidence';
+      return 'Not enough evidence';
     case 'diagnosed':
       return 'Diagnosed';
     case 'abstained':
@@ -110,8 +145,45 @@ export function formatReasonCodeLabel(code: RecommendationReasonCode): string {
   }
 }
 
+export function formatReasonPlain(code: RecommendationReasonCode, cost: number): string {
+  switch (code) {
+    case 'MAX_INFORMATION_PER_COST':
+      return `This measurement is expected to provide useful information for ${cost === 1 ? '1 credit.' : `${cost} credits.`}`;
+    case 'RESOLVE_R1_R2':
+      return 'Measuring inside the circuit at Node A helps separate R1 doubled from R2 doubled.';
+    case 'RESOLVE_H0_H2':
+      return 'This measurement helps separate a healthy circuit from R2 doubled.';
+  }
+}
+
+export function formatHypothesisLabel(id: HypothesisId): string {
+  switch (id) {
+    case 'H0':
+      return 'Healthy circuit (no fault)';
+    case 'H1':
+      return 'R1 doubled (input resistor)';
+    case 'H2':
+      return 'R2 doubled (second resistor)';
+    case 'H3':
+      return 'C1 doubled (feedback capacitor)';
+    case 'H4':
+      return 'C2 doubled (ground capacitor)';
+  }
+}
+
 export function formatHypothesisShort(id: HypothesisId): string {
-  return id;
+  switch (id) {
+    case 'H0':
+      return 'Healthy circuit';
+    case 'H1':
+      return 'R1 doubled';
+    case 'H2':
+      return 'R2 doubled';
+    case 'H3':
+      return 'C1 doubled';
+    case 'H4':
+      return 'C2 doubled';
+  }
 }
 
 export const NEGATIVE_ESTIMATE_WARNING =

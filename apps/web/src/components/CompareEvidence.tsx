@@ -14,7 +14,9 @@ import {
 } from '../types/education';
 import {
   displayNodeLabel,
-  formatFrequencyHz,
+  formatHypothesisShort,
+  formatMeasurementLabel,
+  formatVoltageCompact,
   formatVoltageV,
   NEGATIVE_ESTIMATE_WARNING,
 } from '../utils/format';
@@ -92,7 +94,8 @@ function formatSigmaMv(sigmaV: number): string {
 }
 
 function computeAxisScale(values: number[], sigma: number): AxisScale {
-  let rawMin = Math.min(...values);
+  const originalMin = Math.min(...values);
+  let rawMin = originalMin;
   let rawMax = Math.max(...values);
 
   if (!Number.isFinite(rawMin) || !Number.isFinite(rawMax)) {
@@ -114,7 +117,11 @@ function computeAxisScale(values: number[], sigma: number): AxisScale {
   const paddedMax = rawMax + padding;
 
   const step = chooseTickStep(paddedMax - paddedMin);
-  const domainMin = Math.floor(paddedMin / step) * step;
+  const rawDomainMin = Math.floor(paddedMin / step) * step;
+  const domainMin =
+    Number.isFinite(originalMin) && originalMin >= 0
+      ? Math.max(0, rawDomainMin)
+      : rawDomainMin;
   const domainMax = Math.ceil(paddedMax / step) * step;
 
   const ticks: number[] = [];
@@ -241,9 +248,7 @@ export function CompareEvidence({
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">ID</th>
-                <th scope="col">Node</th>
-                <th scope="col">Freq</th>
+                <th scope="col">Location &amp; frequency</th>
                 <th scope="col">Observed (signed)</th>
               </tr>
             </thead>
@@ -255,11 +260,9 @@ export function CompareEvidence({
                     key={`${record.step}-${record.measurement_id}`}
                     className={isNeg ? 'row-negative' : undefined}
                   >
-                    <td className="mono">
-                      <strong>{record.measurement_id}</strong>
+                    <td title={`${record.measurement_id} · ${displayNodeLabel(record.node)}`}>
+                      <strong>{formatMeasurementLabel(record.node, record.frequency_hz)}</strong>
                     </td>
-                    <td>{displayNodeLabel(record.node)}</td>
-                    <td className="mono">{formatFrequencyHz(record.frequency_hz)}</td>
                     <td className="mono">
                       <span className={isNeg ? 'value-negative' : undefined}>
                         {formatVoltageV(record.value_v)}
@@ -337,20 +340,28 @@ export function CompareEvidence({
 
       <div className="compare-legend" aria-label="Comparison legend">
         <span className="legend-item">
-          <span aria-hidden="true">◇</span> Nominal prediction (noise-free circuit model)
+          <span aria-hidden="true">◇</span> Circuit prediction
         </span>
         <span className="legend-item">
-          <span aria-hidden="true">●</span> Simulated observation (signed noisy reading)
+          <span aria-hidden="true">●</span> Measured reading
         </span>
         <span className="legend-item">
           <span className="legend-swatch" aria-hidden="true" />
-          Observation model noise band (±1σ / ±2σ, σ = {sigmaMvText}), not a diagnostic
-          confidence interval.
+          Expected reading noise
         </span>
       </div>
 
+      <details className="compare-sigma-details" data-testid="sigma-details">
+        <summary>About the noise band (σ = {sigmaMvText})</summary>
+        <p>
+          The shaded bands show ±1σ and ±2σ around each reading under the simulated observation
+          model (σ = {sigmaMvText}, additive Gaussian noise). This band is an observation-model
+          property — <strong>not a diagnostic confidence interval</strong>.
+        </p>
+      </details>
+
       {/* Desktop SVG comparison */}
-      <div className="evidence-desktop">
+      <div className="evidence-desktop compare-stagger-chart">
         <svg
           className="compare-svg"
           viewBox={`0 0 ${SVG_WIDTH} ${svgHeight}`}
@@ -445,21 +456,21 @@ export function CompareEvidence({
                 <text
                   x={8}
                   y={baselineY - 4}
-                  fontSize="12"
+                  fontSize="11.5"
                   fontWeight={600}
                   fontFamily="var(--font-sans)"
                   fill="var(--ink)"
                 >
-                  {row.record.measurement_id} · {displayNodeLabel(row.record.node)}
+                  {formatMeasurementLabel(row.record.node, row.record.frequency_hz)}
                 </text>
                 <text
                   x={8}
                   y={baselineY + 12}
                   fontSize="10"
-                  fontFamily="var(--font-mono)"
+                  fontFamily="var(--font-sans)"
                   fill="var(--ink-muted)"
                 >
-                  {formatFrequencyHz(row.record.frequency_hz)}
+                  {row.record.node === 'A' ? 'Internal test point' : 'Circuit output'}
                 </text>
 
                 {/* Row horizontal baseline */}
@@ -506,12 +517,19 @@ export function CompareEvidence({
 
                   const labelY = baselineY - 22 - labelTier * 14;
                   const labelText = group.isShared
-                    ? `${group.hypothesisIds.join(', ')} · Shared prediction`
-                    : `${group.hypothesisIds[0]} · ${group.voltage.toFixed(3)} V`;
+                    ? group.hypothesisIds.length === 2
+                      ? 'Both faults predict the same voltage'
+                      : 'Same predicted voltage'
+                    : `${formatHypothesisShort(group.hypothesisIds[0])} · ${formatVoltageCompact(group.voltage)}`;
 
+                  const halfLabelW = group.isShared
+                    ? group.hypothesisIds.length === 2
+                      ? 96
+                      : 66
+                    : 54;
                   const clampedLabelX = Math.max(
-                    LABEL_COL_W + 46,
-                    Math.min(PLOT_RIGHT - 28, gx),
+                    LABEL_COL_W + halfLabelW,
+                    Math.min(PLOT_RIGHT - halfLabelW, gx),
                   );
 
                   return (
@@ -547,7 +565,8 @@ export function CompareEvidence({
                             strokeWidth={2}
                           >
                             <title>
-                              {hid} nominal prediction: {formatVoltageV(group.voltage)}
+                              {formatHypothesisShort(hid)} ({hid}) nominal prediction:{' '}
+                              {formatVoltageV(group.voltage)}
                             </title>
                           </polygon>
                         );
@@ -557,7 +576,7 @@ export function CompareEvidence({
                         y={labelY}
                         textAnchor="middle"
                         fontSize="10"
-                        fontFamily="var(--font-mono)"
+                        fontFamily="var(--font-sans)"
                         fill={
                           hideConclusionHighlight ? 'var(--ink-muted)' : 'var(--ink)'
                         }
@@ -617,7 +636,7 @@ export function CompareEvidence({
       </div>
 
       {/* Dedicated Mobile Cards (NOT a scaled-down SVG) */}
-      <div className="evidence-mobile">
+      <div className="evidence-mobile compare-stagger-chart">
         {rows.map((row) => {
           const obsPct = toPercent(row.record.value_v, axis);
           const b2Left = toPercent(row.record.value_v - 2 * sigma, axis);
@@ -627,14 +646,15 @@ export function CompareEvidence({
           const hasSharedGroup = row.groups.some((g) => g.isShared);
           const allShared = row.groups.length === 1 && row.groups[0].isShared;
           const isNeg = row.record.value_v < 0;
+          const rowLabel = formatMeasurementLabel(row.record.node, row.record.frequency_hz);
 
           const takeaway = allShared
-            ? 'Shared prediction — this measurement yields the same nominal voltage across these hypotheses.'
+            ? 'Both faults predict the same voltage here — this reading alone cannot tell them apart.'
             : hideConclusionHighlight
-              ? 'Compare each nominal diamond against the signed observation and ±1σ / ±2σ noise bands.'
+              ? 'Compare each hollow diamond against the measured reading and the expected noise band.'
               : hasSharedGroup
-                ? 'Some hypotheses share a nominal prediction here while others separate relative to σ.'
-                : 'Nominal predictions differ at this node and frequency; inspect signed distance relative to σ.';
+                ? 'Some faults share a predicted voltage here while others separate.'
+                : 'Predicted voltages differ at this test point; compare how close each sits to the reading.';
 
           return (
             <article
@@ -643,16 +663,16 @@ export function CompareEvidence({
               data-measurement-card={row.record.measurement_id}
             >
               <header className="evidence-mobile-header">
-                <strong>
-                  {row.record.measurement_id} · {displayNodeLabel(row.record.node)}
-                </strong>
-                <span className="mono">{formatFrequencyHz(row.record.frequency_hz)}</span>
+                <strong>{rowLabel}</strong>
+                <span className="evidence-mobile-sub">
+                  {row.record.node === 'A' ? 'Internal test point' : 'Circuit output'}
+                </span>
               </header>
 
               <div
                 className="evidence-track"
                 role="img"
-                aria-label={`${row.record.measurement_id} observed ${formatVoltageV(row.record.value_v)} compared to nominal predictions`}
+                aria-label={`${rowLabel} observed ${formatVoltageV(row.record.value_v)} compared to circuit predictions`}
               >
                 <div className="evidence-track-rail" />
                 {showZeroLine && (
@@ -698,7 +718,7 @@ export function CompareEvidence({
                           marginTop: `${offsetPx}px`,
                           borderColor: strokeColor,
                         }}
-                        title={`${hid} nominal: ${formatVoltageV(group.voltage)}`}
+                        title={`${formatHypothesisShort(hid)} (${hid}) prediction: ${formatVoltageV(group.voltage)}`}
                       />
                     );
                   });
@@ -721,21 +741,25 @@ export function CompareEvidence({
 
               <dl className="evidence-breakdown mono">
                 <div className="evidence-breakdown-row">
-                  <dt>Observed (●)</dt>
+                  <dt>Measured (●)</dt>
                   <dd className={isNeg ? 'value-negative' : undefined}>
                     {formatVoltageV(row.record.value_v)}
                   </dd>
                 </div>
                 {row.predictions.map((pred) => {
-                  const inSharedGroup = row.groups.some(
+                  const sharedGroup = row.groups.find(
                     (g) =>
                       g.isShared && g.hypothesisIds.includes(pred.hypothesisId),
                   );
+                  const sharedSuffix = sharedGroup
+                    ? sharedGroup.hypothesisIds.length === 2
+                      ? ' · Both predict the same'
+                      : ' · Same predicted voltage'
+                    : '';
                   return (
                     <div key={`bd-${pred.hypothesisId}`} className="evidence-breakdown-row">
                       <dt>
-                        {pred.hypothesisId} (◇)
-                        {inSharedGroup ? ' · Shared prediction' : ''}
+                        {formatHypothesisShort(pred.hypothesisId)} (◇){sharedSuffix}
                       </dt>
                       <dd>{formatVoltageV(pred.voltage)}</dd>
                     </div>

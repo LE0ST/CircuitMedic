@@ -5,6 +5,7 @@ import { formatPercent } from '../utils/format';
 
 export interface BenchmarkPanelProps {
   client: LabApiClient;
+  connectionModeLabel?: string;
 }
 
 const STRATEGIES = [
@@ -30,7 +31,7 @@ const STRATEGIES = [
   },
 ] as const;
 
-export function BenchmarkPanel({ client }: BenchmarkPanelProps) {
+export function BenchmarkPanel({ client, connectionModeLabel }: BenchmarkPanelProps) {
   const [data, setData] = useState<BenchmarkResponse | null>(null);
   const [unavailableMessage, setUnavailableMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -218,6 +219,12 @@ export function BenchmarkPanel({ client }: BenchmarkPanelProps) {
             )}
             <dt>Policies</dt>
             <dd>random, fixed, eig, eig_cost (identical stopping conditions)</dd>
+            {connectionModeLabel && (
+              <>
+                <dt>Connection mode</dt>
+                <dd>{connectionModeLabel}</dd>
+              </>
+            )}
             <dt>Guarantee</dt>
             <dd>Zero fabricated metrics or placeholder plots shown in primary view.</dd>
           </dl>

@@ -1,8 +1,8 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import type { MeasurementRecord } from '../types/api';
 import {
-  displayNodeLabel,
-  formatFrequencyHz,
+  formatMeasurementLabel,
   formatVoltageV,
   NEGATIVE_ESTIMATE_WARNING,
 } from '../utils/format';
@@ -53,11 +53,9 @@ export function HistoryTable({ history, defaultExpanded = true }: HistoryTablePr
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">ID</th>
-                  <th scope="col">Node</th>
-                  <th scope="col">Freq</th>
+                  <th scope="col">Location &amp; frequency</th>
                   <th scope="col">Cost</th>
-                  <th scope="col">RMS V</th>
+                  <th scope="col">Voltage (signed)</th>
                 </tr>
               </thead>
               <tbody>
@@ -68,13 +66,14 @@ export function HistoryTable({ history, defaultExpanded = true }: HistoryTablePr
                       key={`${record.step}-${record.measurement_id}`}
                       className={isNegative ? 'row-negative' : undefined}
                     >
-                      <td className="mono">
-                        <strong>{record.measurement_id}</strong>
+                      <td>
+                        <strong>{formatMeasurementLabel(record.node, record.frequency_hz)}</strong>
                       </td>
-                      <td>{displayNodeLabel(record.node)}</td>
-                      <td className="mono">{formatFrequencyHz(record.frequency_hz)}</td>
                       <td className="mono">{record.cost} cr</td>
-                      <td className="mono" title={`Raw signed value: ${record.value_v} V`}>
+                      <td
+                        className="mono"
+                        title={`${record.measurement_id} · Raw signed value: ${record.value_v} V`}
+                      >
                         <span className={isNegative ? 'value-negative' : undefined}>
                           {formatVoltageV(record.value_v)}
                         </span>

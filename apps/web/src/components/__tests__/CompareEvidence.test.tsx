@@ -67,40 +67,56 @@ describe('CompareEvidence', () => {
       />,
     );
 
-    // Legend clarifies noise band is NOT a confidence interval
-    expect(
-      screen.getByText(/not a diagnostic confidence interval/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/10 mV/i)).toBeInTheDocument();
+    // Simplified legend labels
+    expect(screen.getByText(/Circuit prediction/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measured reading/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expected reading noise/i)).toBeInTheDocument();
+
+    // Statistical sigma disclaimer moved into collapsible details
+    const sigmaDetails = screen.getByTestId('sigma-details');
+    expect(sigmaDetails.tagName).toBe('DETAILS');
+    expect(sigmaDetails).toHaveTextContent(/not a diagnostic confidence interval/i);
+    expect(sigmaDetails).toHaveTextContent(/10 mV/i);
 
     // Desktop SVG wrapper
     const desktop = container.querySelector('.evidence-desktop');
     expect(desktop).not.toBeNull();
+    expect(desktop).toHaveClass('compare-stagger-chart');
     const svg = desktop?.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg?.getAttribute('viewBox')).toMatch(/^0 0 600 /);
 
-    // M02 shares H1/H2 nominal prediction
+    // M02 shares H1/H2 nominal prediction with plain-language labels
     const m02Row = svg?.querySelector('[data-measurement-row="M02"]');
     expect(m02Row).not.toBeNull();
+    expect(within(m02Row as unknown as HTMLElement).getByText('Output · 1.59 kHz')).toBeInTheDocument();
     expect(
       m02Row?.querySelector('[data-shared-prediction="true"]'),
     ).not.toBeNull();
-    expect(within(m02Row as unknown as HTMLElement).getByText(/Shared prediction/i)).toBeInTheDocument();
+    expect(
+      within(m02Row as unknown as HTMLElement).getByText(/Both faults predict the same voltage/i),
+    ).toBeInTheDocument();
 
-    // M05 separates H1 and H2
+    // M05 separates R1 doubled and R2 doubled
     const m05Row = svg?.querySelector('[data-measurement-row="M05"]');
     expect(m05Row).not.toBeNull();
+    expect(within(m05Row as unknown as HTMLElement).getByText('Node A · 1.59 kHz')).toBeInTheDocument();
     expect(
       m05Row?.querySelector('[data-shared-prediction="true"]'),
     ).toBeNull();
+    expect(within(m05Row as unknown as HTMLElement).getByText('R1 doubled · 0.45 V')).toBeInTheDocument();
+    expect(within(m05Row as unknown as HTMLElement).getByText('R2 doubled · 0.71 V')).toBeInTheDocument();
 
     // Dedicated mobile HTML cards (NOT a scaled-down desktop SVG)
     const mobile = container.querySelector('.evidence-mobile');
     expect(mobile).not.toBeNull();
+    expect(mobile).toHaveClass('compare-stagger-chart');
     expect(mobile?.querySelector('svg')).toBeNull();
     const cards = mobile?.querySelectorAll('.evidence-mobile-card');
     expect(cards).toHaveLength(2);
+    expect(mobile?.textContent).toContain('Output · 1.59 kHz');
+    expect(mobile?.textContent).toContain('Node A · 1.59 kHz');
+    expect(mobile?.textContent).toContain('Both predict the same');
     expect(mobile?.textContent).toContain('0.3148 V');
     expect(mobile?.textContent).toContain('0.7052 V');
   });
@@ -227,5 +243,41 @@ describe('CompareEvidence', () => {
 
     const obsDot = container.querySelector('.evidence-desktop circle');
     expect(obsDot?.getAttribute('fill')).toBe('var(--ink)');
+  });
+
+  it('clamps domainMin >= 0 when all observations, obs - 2σ, and predictions are non-negative', () => {
+    const lowPosObs: MeasurementRecord = {
+      step: 1,
+      measurement_id: 'M03',
+      node: 'VOUT',
+      frequency_hz: 5000,
+      cost: 1,
+      value_v: 0.025, // obs - 2σ = 0.025 - 0.020 = 0.005 >= 0
+    };
+
+    const { container } = render(
+      <CompareEvidence
+        catalog={FIXTURE_CATALOG}
+        history={[lowPosObs]}
+        nominalSignatures={TEST_NOMINAL_SIGNATURES_FIXTURE}
+        nominalStatus="ready"
+        hypotheses={['H1', 'H2']}
+      />,
+    );
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('zero-reference-line')).toBeNull();
+
+    const svg = container.querySelector('.evidence-desktop svg');
+    const ariaLabel = svg?.getAttribute('aria-label') ?? '';
+    const match = ariaLabel.match(/from (-?[\d.]+) V to (-?[\d.]+) V/);
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1])).toBeGreaterThanOrEqual(0);
+    expect(Number(match?.[2])).toBeGreaterThan(0.025);
+
+    const tickTexts = Array.from(svg?.querySelectorAll('text') ?? []).map(
+      (el) => el.textContent ?? '',
+    );
+    expect(tickTexts.some((t) => /^-\d/.test(t.trim()) && t.includes('V'))).toBe(false);
   });
 });

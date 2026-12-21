@@ -1,6 +1,7 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import type { CatalogResponse, HypothesisId, SessionState } from '../types/api';
-import { formatPercent } from '../utils/format';
+import { formatHypothesisLabel, formatPercent } from '../utils/format';
 
 export interface PosteriorPanelProps {
   catalog: CatalogResponse;
@@ -52,7 +53,6 @@ export function PosteriorPanel({
   const visibleHypotheses = isGuidedCompact
     ? catalog.hypotheses.filter((h) => h.id === 'H1' || h.id === 'H2')
     : catalog.hypotheses;
-  const hiddenZeroCount = catalog.hypotheses.length - visibleHypotheses.length;
 
   const hasExtremeRounding = visibleHypotheses.some((h) => {
     const p = session.posterior[h.id];
@@ -76,7 +76,9 @@ export function PosteriorPanel({
             data-testid="toggle-all-hypotheses"
             aria-expanded={showAllGuided}
           >
-            {showAllGuided ? 'Focus H1 / H2' : `Show all 5 (+${hiddenZeroCount} = 0%)`}
+            {showAllGuided
+              ? 'Focus on R1 & R2'
+              : `Show all ${catalog.hypotheses.length} explanations`}
           </button>
         )}
       </div>
@@ -99,7 +101,7 @@ export function PosteriorPanel({
                 }}
                 data-testid="threshold-label"
               >
-                Threshold {formatPercent(threshold)}
+                Target confidence ({formatPercent(threshold)})
               </span>
               <span>{thresholdPct >= 78 ? '' : '100%'}</span>
             </div>
@@ -131,17 +133,16 @@ export function PosteriorPanel({
             >
               <div className="fault-row-head">
                 <span className="fault-name">
-                  {hypothesis.label}
-                  <span className="fault-id-sub mono"> {hypothesis.id}</span>
+                  {formatHypothesisLabel(hypothesis.id)}
                 </span>
                 <span
                   className={`fault-pct mono ${isTied ? 'is-tied-text' : meetsThreshold ? 'is-ok-text' : ''}`}
-                  aria-label={`${hypothesis.id} ${hypothesis.label}: ${formatPercent(probability)}`}
+                  aria-label={`${formatHypothesisLabel(hypothesis.id)}: ${formatPercent(probability)}`}
                 >
                   {formatFriendlyPct(probability)}
                   {isTied && ' · Equally likely'}
-                  {!isTied && meetsThreshold && ' · ≥ Threshold'}
-                  {isExcludedGuided && ' · Prior 0'}
+                  {!isTied && meetsThreshold && ' · Meets target'}
+                  {isExcludedGuided && ' · Excluded in lesson'}
                 </span>
               </div>
 

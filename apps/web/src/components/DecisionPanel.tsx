@@ -1,6 +1,12 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import type { CatalogResponse, HypothesisId, SessionState } from '../types/api';
-import { formatBits, formatStatusLabel } from '../utils/format';
+import {
+  formatBits,
+  formatHypothesisLabel,
+  formatHypothesisShort,
+  formatStatusLabel,
+} from '../utils/format';
 import {
   HYPOTHESIS_PHYSICAL_SUMMARY,
   HYPOTHESIS_TO_COMPONENT,
@@ -23,6 +29,7 @@ export interface DecisionPanelProps {
   hintsUsed?: number;
   predictionSummary?: string | null;
   hidePrematureStatusText?: boolean;
+  connectionModeLabel?: string;
 }
 
 function BandStrip({ bands }: { bands: Array<{ color: string; name: string }> }) {
@@ -70,6 +77,7 @@ export function DecisionPanel({
   hintsUsed,
   predictionSummary = null,
   hidePrematureStatusText = false,
+  connectionModeLabel,
 }: DecisionPanelProps) {
   const [confirming, setConfirming] = useState(false);
 
@@ -79,12 +87,13 @@ export function DecisionPanel({
 
   if (isFinished && session.outcome) {
     const outcome = session.outcome;
-    const trueLabel =
-      catalog.hypotheses.find((h) => h.id === outcome.true_hypothesis_id)?.label ??
-      outcome.true_hypothesis_id;
+    const trueLabel = formatHypothesisLabel(outcome.true_hypothesis_id);
+    const trueShort = formatHypothesisShort(outcome.true_hypothesis_id);
     const selectedLabel = outcome.selected_hypothesis_id
-      ? (catalog.hypotheses.find((h) => h.id === outcome.selected_hypothesis_id)?.label ??
-        outcome.selected_hypothesis_id)
+      ? formatHypothesisLabel(outcome.selected_hypothesis_id)
+      : null;
+    const selectedShort = outcome.selected_hypothesis_id
+      ? formatHypothesisShort(outcome.selected_hypothesis_id)
       : null;
     const physical = HYPOTHESIS_PHYSICAL_SUMMARY[outcome.true_hypothesis_id];
     const creditsUsed = session.budget_initial - session.budget_remaining;
@@ -121,22 +130,14 @@ export function DecisionPanel({
         <div className="summary-grid">
           <div className="stat-tile">
             <div className="stat-label">Ground truth</div>
-            <div className="stat-val mono">{outcome.true_hypothesis_id}</div>
+            <div className="stat-val">{trueShort}</div>
             <div className="stat-sub">{trueLabel}</div>
           </div>
 
           <div className="stat-tile">
             <div className="stat-label">Your decision</div>
-            <div className="stat-val">
-              {outcome.selected_hypothesis_id ? (
-                <span className="mono">{outcome.selected_hypothesis_id}</span>
-              ) : (
-                'Abstained'
-              )}
-            </div>
-            <div className="stat-sub">
-              {selectedLabel ?? 'No hypothesis selected (is_correct = null)'}
-            </div>
+            <div className="stat-val">{selectedShort ?? 'Abstained'}</div>
+            <div className="stat-sub">{selectedLabel ?? 'No hypothesis selected'}</div>
           </div>
 
           <div className="stat-tile">
@@ -169,7 +170,7 @@ export function DecisionPanel({
         </div>
 
         {predictionSummary && (
-          <div className="card">
+          <div className="confirm-inline">
             <div className="stat-label">Prediction check</div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>{predictionSummary}</div>
           </div>
@@ -201,6 +202,12 @@ export function DecisionPanel({
                   <dd>{hintsUsed}</dd>
                 </>
               )}
+              {connectionModeLabel && (
+                <>
+                  <dt>Connection mode</dt>
+                  <dd>{connectionModeLabel}</dd>
+                </>
+              )}
               <dt>Rounding note</dt>
               <dd>
                 &gt;99% / &lt;1% reflect high confidence under the simplified nominal model, not
@@ -225,13 +232,9 @@ export function DecisionPanel({
   }
 
   const activeChoice = selectedHypothesis ?? '';
-  const selectedLabel = selectedHypothesis
-    ? (catalog.hypotheses.find((h) => h.id === selectedHypothesis)?.label ?? selectedHypothesis)
-    : null;
-  const stagedLabel = stagedBoardHypothesis
-    ? (catalog.hypotheses.find((h) => h.id === stagedBoardHypothesis)?.label ??
-      stagedBoardHypothesis)
-    : null;
+  const selectedLabel = selectedHypothesis ? formatHypothesisLabel(selectedHypothesis) : null;
+  const stagedLabel = stagedBoardHypothesis ? formatHypothesisLabel(stagedBoardHypothesis) : null;
+  const stagedShort = stagedBoardHypothesis ? formatHypothesisShort(stagedBoardHypothesis) : null;
   const stagedComp = stagedBoardHypothesis
     ? HYPOTHESIS_TO_COMPONENT[stagedBoardHypothesis]
     : undefined;
@@ -258,20 +261,19 @@ export function DecisionPanel({
 
       {stagedBoardHypothesis && (
         <div
-          className="card card-surface pcb-confirm-box"
+          className="confirm-inline pcb-confirm-box"
           role="region"
           aria-label="Confirm board selection"
           data-testid="pcb-confirm-box"
         >
           <p style={{ margin: '0 0 6px', fontSize: 12.5 }}>
-            Selected on PCB: <strong>{stagedComp ?? stagedBoardHypothesis}</strong> &rarr;{' '}
-            <span className="mono">{stagedBoardHypothesis}</span> ({stagedLabel})
+            Selected on PCB: <strong>{stagedComp ?? stagedShort}</strong> &rarr; {stagedLabel}
           </p>
           {!isReady && !hidePrematureStatusText && (
             <p style={{ margin: '0 0 8px', fontSize: 11.5, color: 'var(--warn)' }}>
               {stagedPriorZero
-                ? 'This fault has 0% prior probability in Guided Lesson.'
-                : 'Evidence has not reached the diagnosis threshold yet.'}
+                ? 'This fault is excluded in the Guided Lesson.'
+                : 'Evidence has not reached the target confidence yet.'}
             </p>
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -282,7 +284,7 @@ export function DecisionPanel({
               onClick={onConfirmBoardDiagnose ?? (() => onDiagnose(stagedBoardHypothesis))}
               data-testid="confirm-pcb-diagnose-btn"
             >
-              Confirm {stagedBoardHypothesis}
+              Confirm {stagedShort}
             </button>
             <button
               type="button"
@@ -298,19 +300,19 @@ export function DecisionPanel({
 
       {!isReady && !hidePrematureStatusText && (
         <div
-          className={`card ${isInsufficient ? 'card-investigate' : 'card-warn'} warning-compact`}
+          className={`confirm-inline ${isInsufficient ? 'is-investigate' : 'is-warn'} warning-compact`}
           role="note"
           data-testid="premature-warning"
         >
-          <strong>{isInsufficient ? 'Insufficient evidence:' : 'Early decision:'}</strong>{' '}
+          <strong>{isInsufficient ? 'Not enough evidence:' : 'Early decision:'}</strong>{' '}
           {isInsufficient
             ? 'Abstaining is recommended, or submit a warned manual diagnosis.'
-            : `Status is "${formatStatusLabel(session.status)}" (below diagnosis threshold).`}
+            : `Status is "${formatStatusLabel(session.status)}" (below target confidence).`}
         </div>
       )}
 
       <label htmlFor="hypothesis-select" className="field-label">
-        Select hypothesis
+        Select explanation
       </label>
       <select
         id="hypothesis-select"
@@ -326,7 +328,7 @@ export function DecisionPanel({
         <option value="">Select your diagnosis</option>
         {catalog.hypotheses.map((h) => (
           <option key={h.id} value={h.id}>
-            {h.id} — {h.label}
+            {formatHypothesisLabel(h.id)}
           </option>
         ))}
       </select>
@@ -354,13 +356,9 @@ export function DecisionPanel({
           </button>
         </div>
       ) : (
-        <div className="card card-surface" style={{ marginBottom: 0 }}>
+        <div className="confirm-inline" style={{ marginBottom: 0 }}>
           <p style={{ margin: '0 0 10px', fontSize: 13 }}>
-            Confirm submission for{' '}
-            <strong>
-              {selectedHypothesis} — {selectedLabel}
-            </strong>
-            ?
+            Confirm submission for <strong>{selectedLabel}</strong>?
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button

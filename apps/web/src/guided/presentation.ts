@@ -84,37 +84,37 @@ export const STAGE1_STEPS: ReadonlyArray<Stage1StepDefinition> = [
 export const GUIDED_HINTS: Record<GuidedStage, readonly string[]> = {
   1: [
     'Trace the main series path from Vin to node B before looking at the capacitors.',
-    'Because the op-amp is an ideal unity-gain follower, node B and Vout always share the same voltage.',
-    'Internal node A sits directly between R1 and R2, with C1 feeding back from Vout.',
+    'Because the op-amp is an ideal unity-gain follower, node B and the output always share the same voltage.',
+    'Internal Node A sits directly between R1 and R2, with C1 feeding back from the output.',
   ],
   2: [
-    'Ask whether changing R1 versus changing R2 alters the overall output transfer function symmetrically.',
-    'This is an ungraded prediction before collecting evidence — pick whichever hypothesis seems most plausible.',
+    'Ask whether doubling R1 versus doubling R2 changes the overall output voltage differently.',
+    'This is an ungraded prediction before gathering readings — pick whichever answer seems most plausible.',
   ],
   3: [
-    'Start with a single low-cost measurement at the output node (Vout) to test your prediction.',
-    'Recording M02 gives you the first real observation before comparing candidate faults.',
+    'Start with a low-cost reading at Output · 1.59 kHz to test your prediction.',
+    'Taking Output · 1.59 kHz gives you the first real reading before comparing possible faults.',
   ],
   4: [
-    'Compare the nominal Vout predictions for H1 and H2 side by side — notice whether they differ.',
+    'Compare the predicted output voltage for R1 doubled and R2 doubled side by side — notice whether they differ.',
     'Look at which internal node lies between R1 and R2 on the schematic.',
   ],
   5: [
-    'Additional measurements at Vout remain subject to the same nominal R1/R2 symmetry.',
-    'Probing internal node A exposes the voltage divider ratio before R2.',
-    'You can reveal the assistant suggestion in this stage if you want to inspect the recommended probe.',
+    'Additional readings at the output stay tied under the same R1/R2 symmetry.',
+    'Probing inside the circuit at Node A exposes the voltage divider before R2.',
+    'You can reveal the assistant suggestion in this stage if you want to see which test point helps most.',
   ],
   6: [
-    'Compare the filled observation dot (●) against each hollow diamond (◇) nominal prediction.',
-    'Notice how far each nominal prediction sits from the reading relative to the ±1σ / ±2σ observation noise bands.',
+    'Compare the filled reading dot (●) against each hollow diamond (◇) circuit prediction.',
+    'Notice how far each prediction sits from the reading relative to the expected reading noise band.',
   ],
   7: [
-    'Check the server posterior against the catalog diagnosis threshold before staging a component.',
-    'If the evidence does not clearly support a single fault, abstaining is a valid engineering decision.',
+    'Check the confidence bars against the target confidence line before staging a component.',
+    'If the evidence does not clearly favor a single fault, abstaining is a valid engineering decision.',
   ],
   8: [
-    'Compare your Stage 2 prediction with what actually separated H1 from H2.',
-    'Notice how combining an output reading with an internal node measurement changed identifiability.',
+    'Compare your Stage 2 prediction with what actually separated R1 doubled from R2 doubled.',
+    'Notice how combining an output reading with a Node A reading broke the tie.',
   ],
 };
 
@@ -325,8 +325,8 @@ export function projectSessionPresentation(params: {
       guided.stage === 6
         ? 'Compare evidence'
         : session.history.length > 0
-          ? 'Measurement recorded'
-          : 'Collecting evidence';
+          ? 'Reading recorded'
+          : 'Gathering readings';
 
     return {
       suppressDominantSignals: true,
@@ -373,8 +373,8 @@ export function projectSessionPresentation(params: {
       supportedGuidedFault: null,
       accessibleStatusLabel:
         session.ambiguity_groups.length > 0
-          ? 'Nominal ambiguity'
-          : 'Evidence recorded',
+          ? 'Tied readings'
+          : 'Reading recorded',
     };
   }
 
@@ -404,8 +404,8 @@ export function projectSessionPresentation(params: {
       supportedGuidedFault: null,
       accessibleStatusLabel:
         session.ambiguity_groups.length > 0
-          ? 'Investigating ambiguity'
-          : 'Collecting evidence',
+          ? 'Investigating tied readings'
+          : 'Gathering readings',
     };
   }
 
@@ -430,7 +430,7 @@ export function projectSessionPresentation(params: {
     supportedGuidedFault: computeSupportedHypothesisFromPosterior(session),
     accessibleStatusLabel:
       session.status === 'ready'
-        ? 'Ready to Diagnose'
+        ? 'Ready to diagnose'
         : formatStatusLabel(session.status),
   };
 }

@@ -1,3 +1,4 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import {
   GUIDED_HINTS,
@@ -25,16 +26,18 @@ import {
   type NominalSignaturesStatus,
 } from '../types/education';
 import {
-  displayNodeLabel,
   formatBits,
   formatExpectedPerCredit,
-  formatFrequencyHz,
-  formatReasonCodeLabel,
+  formatHypothesisLabel,
+  formatHypothesisShort,
+  formatMeasurementLabel,
+  formatReasonPlain,
   formatVoltageV,
   NEGATIVE_ESTIMATE_WARNING,
 } from '../utils/format';
 import { CompareEvidence } from './CompareEvidence';
 import { DecisionPanel } from './DecisionPanel';
+import { HowAiWorks } from './HowAiWorks';
 import { MeasurementOptionsList } from './MeasurementOptionsList';
 import { PosteriorPanel } from './PosteriorPanel';
 
@@ -68,6 +71,8 @@ export interface GuidedPanelProps {
   onSetConfirmingEarly: (open: boolean) => void;
   onRestartLesson: () => void;
   onOpenPractice: () => void;
+  stageDirection?: 'forward' | 'backward';
+  connectionModeLabel?: string;
 }
 
 export function GuidedPanel({
@@ -100,6 +105,8 @@ export function GuidedPanel({
   onSetConfirmingEarly,
   onRestartLesson,
   onOpenPractice,
+  stageDirection = 'forward',
+  connectionModeLabel,
 }: GuidedPanelProps) {
   const [earlyChoice, setEarlyChoice] = useState<HypothesisId | ''>('');
 
@@ -161,10 +168,7 @@ export function GuidedPanel({
                 key={`${h.step}-${h.measurement_id}`}
                 className={`history-item ${h.value_v < 0 ? 'is-neg' : ''}`}
               >
-                <span>
-                  {h.node === 'A' ? 'Node A (TP-A)' : 'Output (TP-OUT)'} &middot;{' '}
-                  {formatFrequencyHz(h.frequency_hz)}
-                </span>
+                <span>{formatMeasurementLabel(h.node, h.frequency_hz)}</span>
                 <span className="history-item-val">
                   {formatVoltageV(h.value_v)} &middot; {h.cost} cr
                 </span>
@@ -205,16 +209,16 @@ export function GuidedPanel({
           ))}
         </div>
 
-        <div className="card">
+        <div className="inline-panel">
           <div className="card-title">{activeStep.label}</div>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-muted)' }}>
             {activeStep.description}
           </p>
         </div>
 
-        <div className="card">
+        <div className="inline-panel">
           <div className="card-title">Quick check: Which node sits between R1 and R2?</div>
-          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 8 }}>
+          <div className="quick-check-grid">
             {(
               [
                 { id: 'A', label: 'TP-A (Node A)' },
@@ -267,7 +271,7 @@ export function GuidedPanel({
       {
         id: 'same',
         label: 'No, the same',
-        sub: 'I expect Vout at the natural frequency to look identical either way.',
+        sub: 'I expect the output voltage at this frequency to look identical either way.',
       },
       {
         id: 'unsure',
@@ -285,8 +289,11 @@ export function GuidedPanel({
 
         <div className="card">
           <p style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 600 }}>
-            If R1 doubled or R2 doubled, would the output voltage (Vout) at{' '}
-            {m02Def ? formatFrequencyHz(m02Def.frequency_hz) : '1.59 kHz'} look different?
+            If R1 doubled or R2 doubled, would the output voltage at{' '}
+            {m02Def
+              ? formatMeasurementLabel(m02Def.node, m02Def.frequency_hz).split(' · ')[1]
+              : '1.59 kHz'}{' '}
+            look different?
           </p>
           <div className="choice-list">
             {opts.map((o) => (
@@ -325,16 +332,20 @@ export function GuidedPanel({
   } else if (s === 3) {
     const canTakeM02 =
       !m02Record && session.available_measurements.includes('M02') && !isSubmitting;
+    const m02Label = m02Def
+      ? formatMeasurementLabel(m02Def.node, m02Def.frequency_hz)
+      : 'Output · 1.59 kHz';
     body = (
       <>
         <p className="panel-eyebrow">Stage 3 of 8 &middot; {stageMeta.eyebrow}</p>
         <h1 className="panel-title">Measure the output</h1>
         <p className="panel-lead">
-          Place the probe on Output (TP-OUT) and record the first reading. In this Guided Lesson,
-          only H1 (R1 doubled) and H2 (R2 doubled) are active candidates.
+          Place the probe on the output test point and record your first reading. In this Guided
+          Lesson, only <strong>R1 doubled</strong> and <strong>R2 doubled</strong> are possible
+          faults.
         </p>
 
-        <div className="card">
+        <div className="inline-panel">
           <div className="card-title">Step 1: Place the red probe</div>
           <p style={{ margin: '0 0 8px', fontSize: 12.5, color: 'var(--ink-muted)' }}>
             Click the brass <strong>TP-OUT</strong> turret on the board (or schematic), or use the
@@ -352,9 +363,9 @@ export function GuidedPanel({
           </button>
         </div>
 
-        <div className="card">
+        <div className="inline-panel">
           <div className="card-title">
-            Step 2: Record M02 at {m02Def ? formatFrequencyHz(m02Def.frequency_hz) : '1.59 kHz'}
+            Step 2: Measure {m02Label}
             <span className="credit-badge mono">{m02Def ? `${m02Def.cost} cr` : '1 cr'}</span>
           </div>
           <button
@@ -367,8 +378,8 @@ export function GuidedPanel({
             {isSubmitting
               ? 'Measuring…'
               : m02Record
-                ? 'Measurement recorded'
-                : 'MEASURE Output (M02)'}
+                ? 'Reading recorded'
+                : `Measure ${m02Label}`}
           </button>
         </div>
 
@@ -376,13 +387,13 @@ export function GuidedPanel({
           <>
             <div className={`reading-box ${m02Record.value_v < 0 ? 'is-negative' : ''}`}>
               <div className="reading-meta">
-                Output (TP-OUT) &middot; {formatFrequencyHz(m02Record.frequency_hz)}
+                {formatMeasurementLabel(m02Record.node, m02Record.frequency_hz)}
               </div>
               <div className="reading-val">{formatVoltageV(m02Record.value_v)}</div>
             </div>
             {h0M02Nom !== null && (
               <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', margin: 0 }}>
-                A nominal healthy board gives <span className="mono">{formatVoltageV(h0M02Nom)}</span>{' '}
+                A healthy board normally gives <span className="mono">{formatVoltageV(h0M02Nom)}</span>{' '}
                 here (noise-free reference). Let&apos;s inspect what this reading tells us.
               </p>
             )}
@@ -420,17 +431,17 @@ export function GuidedPanel({
 
         <div className="card card-investigate" data-testid="ambiguity-callout">
           <div className="card-title">
-            Why Vout stays tied <span className="pill pill-investigate">Investigate both</span>
+            Why the output stays tied <span className="pill pill-investigate">Investigate both</span>
           </div>
           <p style={{ margin: '0 0 8px', fontSize: 13, lineHeight: 1.5 }}>
-            Under the nominal circuit model, the output transfer depends only on the{' '}
+            Under the circuit model, the output voltage depends only on the{' '}
             <strong>sum</strong> (<code>R1 + R2</code>) and <strong>product</strong> (
             <code>R1 × R2</code>).
           </p>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-            Swapping <strong>R1</strong> and <strong>R2</strong> leaves <strong>Vout</strong>{' '}
-            mathematically identical at <em>every</em> frequency. Both resistors stay highlighted in
-            neutral indigo because output readings alone cannot favor either fault.
+            Swapping <strong>R1</strong> and <strong>R2</strong> leaves the output mathematically
+            identical at <em>every</em> frequency. Both resistors stay highlighted in neutral indigo
+            because output readings alone cannot favor either fault.
           </p>
         </div>
 
@@ -489,7 +500,7 @@ export function GuidedPanel({
         </p>
 
         <div className="card">
-          <div className="card-title">Authorized measurements</div>
+          <div className="card-title">Available measurements</div>
           <MeasurementOptionsList
             catalog={catalog}
             session={session}
@@ -499,35 +510,40 @@ export function GuidedPanel({
             recommendationOverride={
               projection.showRecommendationInPanel ? session.recommendation : null
             }
+            showTechnicalMetrics={false}
           />
         </div>
 
-        {optionalVoutRecords.length > 0 && (
-          <div className="card card-investigate">
-            <div className="card-title">
-              Output repeat recorded ({optionalVoutRecords[optionalVoutRecords.length - 1].measurement_id})
+        {optionalVoutRecords.length > 0 && (() => {
+          const latestVout = optionalVoutRecords[optionalVoutRecords.length - 1];
+          const latestLabel = formatMeasurementLabel(latestVout.node, latestVout.frequency_hz);
+          return (
+            <div className="card card-investigate">
+              <div className="card-title">
+                Output repeat recorded ({latestLabel})
+              </div>
+              <p style={{ margin: '0 0 6px', fontSize: 12.5 }}>
+                <strong>Measured reading (signed):</strong>{' '}
+                <span className="mono">{formatVoltageV(latestVout.value_v)}</span>
+              </p>
+              {nominalStatus === 'ready' && h1LatestVout !== null && h2LatestVout !== null ? (
+                <p style={{ margin: 0, fontSize: 12.5 }}>
+                  <strong>Predicted (noise-free):</strong>{' '}
+                  {formatHypothesisShort('H1')} ={' '}
+                  <span className="mono">{formatVoltageV(h1LatestVout)}</span>,{' '}
+                  {formatHypothesisShort('H2')} ={' '}
+                  <span className="mono">{formatVoltageV(h2LatestVout)}</span>. Swapping R1 and R2
+                  keeps the output identical at every frequency!
+                </p>
+              ) : (
+                <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  Nominal comparison is unavailable right now; the output tie still persists under
+                  the circuit model.
+                </p>
+              )}
             </div>
-            <p style={{ margin: '0 0 6px', fontSize: 12.5 }}>
-              <strong>Observed (signed noisy reading):</strong>{' '}
-              <span className="mono">
-                {formatVoltageV(optionalVoutRecords[optionalVoutRecords.length - 1].value_v)}
-              </span>
-            </p>
-            {nominalStatus === 'ready' && h1LatestVout !== null && h2LatestVout !== null ? (
-              <p style={{ margin: 0, fontSize: 12.5 }}>
-                <strong>Nominal prediction (noise-free):</strong>{' '}
-                <span className="mono">H1 = {formatVoltageV(h1LatestVout)}</span>,{' '}
-                <span className="mono">H2 = {formatVoltageV(h2LatestVout)}</span>. Swapping R1 and
-                R2 keeps Vout identical at every frequency!
-              </p>
-            ) : (
-              <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                Nominal comparison is unavailable right now; the output tie still persists under the
-                nominal model.
-              </p>
-            )}
-          </div>
-        )}
+          );
+        })()}
 
         {!projection.suppressDominantSignals && (
           <div style={{ marginTop: 8 }}>
@@ -549,14 +565,10 @@ export function GuidedPanel({
                 data-testid="guided-suggestion-card"
               >
                 <p style={{ margin: '0 0 8px', fontSize: 12.5, lineHeight: 1.48 }}>
-                  <strong>Strategy:</strong> Probe{' '}
-                  <strong>
-                    {displayNodeLabel(recommendedDef.node)} ({recommendedDef.id})
-                  </strong>{' '}
-                  at {formatFrequencyHz(recommendedDef.frequency_hz)} (
-                  {formatReasonCodeLabel(session.recommendation.reason_code)}). Unlike Vout,
-                  internal node A sits physically between R1 and R2 so each resistor shifts its
-                  voltage differently under the nominal model.
+                  <strong>Try measuring {formatMeasurementLabel(recommendedDef.node, recommendedDef.frequency_hz)}.</strong>{' '}
+                  {formatReasonPlain(session.recommendation.reason_code, recommendedDef.cost)}{' '}
+                  Unlike the output, internal Node A sits physically between R1 and R2 so each
+                  resistor shifts its voltage differently.
                 </p>
 
                 {measurementOptionsStatus === 'ready' &&
@@ -570,8 +582,9 @@ export function GuidedPanel({
                       <ul className="guided-options-list">
                         {measurementOptions.map((opt) => {
                           const def = catalog.measurements.find((m) => m.id === opt.measurement_id);
-                          const nodeLabel = def ? displayNodeLabel(def.node) : opt.measurement_id;
-                          const freqLabel = def ? formatFrequencyHz(def.frequency_hz) : '';
+                          const label = def
+                            ? formatMeasurementLabel(def.node, def.frequency_hz)
+                            : opt.measurement_id;
                           return (
                             <li
                               key={opt.measurement_id}
@@ -579,8 +592,7 @@ export function GuidedPanel({
                               data-testid={`guided-option-${opt.measurement_id}`}
                             >
                               <span>
-                                {opt.measurement_id} ({nodeLabel}
-                                {freqLabel ? ` · ${freqLabel}` : ''}) · {opt.cost} cr
+                                {label} · {opt.cost} cr
                               </span>
                               <span>
                                 {formatBits(opt.expected_information_bits)} ·{' '}
@@ -652,14 +664,14 @@ export function GuidedPanel({
           hideConclusionHighlight={!answered}
         />
 
-        <div className="card">
+        <div className="card compare-stagger-question">
           <div className="card-title">Which explanation fits the observed evidence better?</div>
           <div className="choice-list" style={{ marginTop: 8, marginBottom: 6 }}>
             {(
               [
-                { id: 'H1', label: 'H1 — R1 doubled (input resistor)' },
-                { id: 'H2', label: 'H2 — R2 doubled (resistor between A and B)' },
-                { id: 'both', label: 'Both equally' },
+                { id: 'H1', label: 'R1 doubled (input resistor)' },
+                { id: 'H2', label: 'R2 doubled (second resistor)' },
+                { id: 'both', label: 'Both fit equally' },
               ] as const
             ).map((o) => (
               <button
@@ -684,10 +696,10 @@ export function GuidedPanel({
               data-testid="compare-feedback"
             >
               {supported === 'both'
-                ? 'The current observations leave H1 and H2 closely matched — collect another internal node A reading or abstain if unsure.'
+                ? 'The current readings leave R1 doubled and R2 doubled closely matched — take another Node A reading or abstain if unsure.'
                 : matchesSupported
-                  ? `Matches the evidence! The recorded observations sit much closer to ${supported} under the nominal circuit model.`
-                  : `Look closely at the internal node A row: the observed reading sits much closer to ${supported} than to your selection.`}
+                  ? `Matches the evidence! The recorded readings sit much closer to ${formatHypothesisShort(supported)} under the circuit model.`
+                  : `Look closely at the Node A row: the measured reading sits much closer to ${formatHypothesisShort(supported)} than to your selection.`}
             </p>
           )}
         </div>
@@ -739,6 +751,7 @@ export function GuidedPanel({
           requireConfirmStep
           hintsUsed={guided.hintsUsed}
           predictionSummary={predictionSummary}
+          connectionModeLabel={connectionModeLabel}
         />
 
         <div className="panel-actions">
@@ -764,6 +777,7 @@ export function GuidedPanel({
             isSubmitting={isSubmitting}
             hintsUsed={guided.hintsUsed}
             predictionSummary={predictionSummary}
+            connectionModeLabel={connectionModeLabel}
           />
         ) : (
           <div className="card">
@@ -815,7 +829,9 @@ export function GuidedPanel({
   return (
     <div className="guided-panel">
       {statusStrip}
-      {body}
+      <div key={s} className={`guided-stage-body is-enter-${stageDirection}`}>
+        {body}
+      </div>
 
       {shownHints.map((h, i) => (
         <div key={i} className="hint-box">
@@ -842,7 +858,7 @@ export function GuidedPanel({
             <option value="">Select your diagnosis</option>
             {catalog.hypotheses.map((h) => (
               <option key={h.id} value={h.id}>
-                {h.id} — {h.label}
+                {formatHypothesisLabel(h.id)}
               </option>
             ))}
           </select>
@@ -886,7 +902,7 @@ export function GuidedPanel({
           <div className="secondary-group">
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-sm btn-ghost"
               onClick={() => onSetConfirmingEarly(true)}
               disabled={isSubmitting}
             >
@@ -904,6 +920,12 @@ export function GuidedPanel({
           </div>
         </div>
       )}
+
+      <HowAiWorks
+        session={session}
+        catalog={catalog}
+        suppressLiveMetrics={projection.suppressDominantSignals || !projection.showEntropy}
+      />
     </div>
   );
 }
