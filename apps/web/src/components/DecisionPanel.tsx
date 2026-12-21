@@ -1,12 +1,19 @@
 import type { CatalogResponse, HypothesisId, SessionState } from '../types/api';
 import { formatStatusLabel } from '../utils/format';
+import {
+  HYPOTHESIS_PHYSICAL_SUMMARY,
+  HYPOTHESIS_TO_COMPONENT,
+} from '../workbench3d/sceneTypes';
 
 export interface DecisionPanelProps {
   catalog: CatalogResponse;
   session: SessionState;
   selectedHypothesis: HypothesisId;
+  stagedBoardHypothesis?: HypothesisId | null;
   onSelectHypothesis: (id: HypothesisId) => void;
   onDiagnose: () => void;
+  onConfirmBoardDiagnose?: () => void;
+  onCancelBoardSelection?: () => void;
   onAbstain: () => void;
   onNewSession: () => void;
   isSubmitting: boolean;
@@ -16,8 +23,11 @@ export function DecisionPanel({
   catalog,
   session,
   selectedHypothesis,
+  stagedBoardHypothesis = null,
   onSelectHypothesis,
   onDiagnose,
+  onConfirmBoardDiagnose,
+  onCancelBoardSelection,
   onAbstain,
   onNewSession,
   isSubmitting,
@@ -35,19 +45,28 @@ export function DecisionPanel({
       ? (catalog.hypotheses.find((h) => h.id === outcome.selected_hypothesis_id)?.label ??
         outcome.selected_hypothesis_id)
       : null;
+    const physical = HYPOTHESIS_PHYSICAL_SUMMARY[outcome.true_hypothesis_id];
+    const creditsUsed = session.budget_initial - session.budget_remaining;
 
     let verdictLabel = 'Abstained';
     let verdictClass = 'badge-ambiguous';
+    let cardStateClass = 'outcome-abstained';
     if (outcome.is_correct === true) {
       verdictLabel = '✓ Correct Diagnosis';
       verdictClass = 'badge-ready';
+      cardStateClass = 'outcome-correct';
     } else if (outcome.is_correct === false) {
       verdictLabel = '✗ Incorrect Diagnosis';
       verdictClass = 'badge-negative';
+      cardStateClass = 'outcome-incorrect';
     }
 
     return (
-      <section className="card outcome-card" aria-labelledby="decision-heading" data-testid="outcome-panel">
+      <section
+        className={`card card-compact outcome-card ${cardStateClass}`}
+        aria-labelledby="decision-heading"
+        data-testid="outcome-panel"
+      >
         <div className="card-header">
           <h2 id="decision-heading" className="card-title">
             Session Outcome
@@ -67,7 +86,8 @@ export function DecisionPanel({
             <dd>
               {outcome.selected_hypothesis_id ? (
                 <>
-                  <strong className="mono">{outcome.selected_hypothesis_id}</strong> — {selectedLabel}
+                  <strong className="mono">{outcome.selected_hypothesis_id}</strong> —{' '}
+                  {selectedLabel}
                 </>
               ) : (
                 <span>Abstained (no hypothesis selected)</span>
@@ -76,52 +96,118 @@ export function DecisionPanel({
           </div>
           <div>
             <dt>Evidence Sufficient?</dt>
-            <dd>{outcome.evidence_sufficient ? 'Yes (reached ready status)' : 'No (decided before ready)'}</dd>
+            <dd>{outcome.evidence_sufficient ? 'Yes (ready)' : 'No (early)'}</dd>
+          </div>
+          <div>
+            <dt>Budget Used</dt>
+            <dd className="mono">
+              {creditsUsed} / {session.budget_initial} cr
+            </dd>
           </div>
         </dl>
 
+        <div className="outcome-comparison">
+          <div className="outcome-cmp-title">{physical.partName}</div>
+          <div className="outcome-cmp-row">
+            <span>Printed nominal:</span>
+            <strong className="mono">{physical.nominalValue}</strong>
+          </div>
+          <div className="outcome-cmp-row">
+            <span>Revealed actual:</span>
+            <strong className="mono outcome-actual-val">{physical.actualValue}</strong>
+          </div>
+        </div>
+
         <p className="outcome-explanation">{outcome.explanation}</p>
 
-        <button type="button" className="btn btn-primary" onClick={onNewSession} disabled={isSubmitting}>
-          Start New Session
+        <button
+          type="button"
+          className="btn btn-primary btn-full"
+          onClick={onNewSession}
+          disabled={isSubmitting}
+        >
+          Start New Case
         </button>
       </section>
     );
   }
 
+  const stagedLabel = stagedBoardHypothesis
+    ? (catalog.hypotheses.find((h) => h.id === stagedBoardHypothesis)?.label ??
+      stagedBoardHypothesis)
+    : null;
+  const stagedComp = stagedBoardHypothesis
+    ? HYPOTHESIS_TO_COMPONENT[stagedBoardHypothesis]
+    : undefined;
+  const stagedPriorZero =
+    stagedBoardHypothesis && session.mode === 'guided'
+      ? session.posterior[stagedBoardHypothesis] === 0
+      : false;
+
   return (
-    <section className="card" aria-labelledby="decision-heading">
+    <section className="card card-compact" aria-labelledby="decision-heading">
       <div className="card-header">
-        <div>
-          <h2 id="decision-heading" className="card-title">
-            Final Decision
-          </h2>
-          <p className="card-subtitle">
-            Submit a fault diagnosis or abstain when available evidence is insufficient.
-          </p>
-        </div>
+        <h2 id="decision-heading" className="card-title">
+          Decision
+        </h2>
+        <span className="card-hint">or click part on PCB</span>
       </div>
+
+      {stagedBoardHypothesis && (
+        <div className="pcb-confirm-box" role="region" aria-label="Confirm board selection" data-testid="pcb-confirm-box">
+          <div className="pcb-confirm-title">
+            Selected on PCB: <strong>{stagedComp ?? stagedBoardHypothesis}</strong> →{' '}
+            <span className="mono">{stagedBoardHypothesis}</span> ({stagedLabel})
+          </div>
+          {!isReady && (
+            <div className="pcb-confirm-warn">
+              {stagedPriorZero
+                ? 'Prior probability is 0% in Guided mode.'
+                : 'Evidence has not reached the diagnosis threshold yet.'}
+            </div>
+          )}
+          <div className="pcb-confirm-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-xs"
+              disabled={isSubmitting}
+              onClick={onConfirmBoardDiagnose ?? onDiagnose}
+              data-testid="confirm-pcb-diagnose-btn"
+            >
+              Confirm {stagedBoardHypothesis}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              disabled={isSubmitting}
+              onClick={onCancelBoardSelection}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {!isReady && (
         <div
-          className={`warning-banner ${isInsufficient ? 'warning-insufficient' : 'warning-premature'}`}
+          className={`warning-banner warning-tight ${isInsufficient ? 'warning-insufficient' : 'warning-premature'}`}
           role="note"
           data-testid="premature-warning"
         >
-          <strong>⚠ {isInsufficient ? 'Insufficient evidence:' : 'Premature diagnosis warning:'}</strong>{' '}
+          <strong>⚠ {isInsufficient ? 'Insufficient evidence:' : 'Early decision:'}</strong>{' '}
           {isInsufficient
-            ? 'Server status is insufficient_evidence. Abstaining is recommended, or you may submit a warned manual diagnosis.'
-            : `Server status is "${formatStatusLabel(session.status)}" (not ready). Diagnosing now is an early manual decision before the catalog threshold is reached.`}
+            ? 'Abstaining is recommended, or submit a warned manual diagnosis.'
+            : `Status is "${formatStatusLabel(session.status)}" (below threshold).`}
         </div>
       )}
 
       <div className="decision-controls">
-        <label htmlFor="hypothesis-select" className="control-label">
+        <label htmlFor="hypothesis-select" className="sr-only">
           Select hypothesis
         </label>
         <select
           id="hypothesis-select"
-          className="select-input"
+          className="select-input select-sm"
           value={selectedHypothesis}
           onChange={(e) => onSelectHypothesis(e.target.value as HypothesisId)}
           disabled={isSubmitting}
@@ -136,7 +222,7 @@ export function DecisionPanel({
         <div className="decision-buttons">
           <button
             type="button"
-            className={`btn ${isReady ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm ${isReady ? 'btn-primary' : 'btn-secondary'}`}
             disabled={isSubmitting}
             onClick={onDiagnose}
             data-testid="diagnose-btn"
@@ -146,12 +232,12 @@ export function DecisionPanel({
 
           <button
             type="button"
-            className={`btn ${isInsufficient ? 'btn-primary' : 'btn-outline'}`}
+            className={`btn btn-sm ${isInsufficient ? 'btn-primary' : 'btn-outline'}`}
             disabled={isSubmitting}
             onClick={onAbstain}
             data-testid="abstain-btn"
           >
-            Abstain (Insufficient Evidence)
+            Abstain
           </button>
         </div>
       </div>

@@ -321,8 +321,8 @@ export function SchematicSvg({
           {renderProbeNode('VOUT', 616, 164, 34)}
 
           {/* Small subtle note on follower identity */}
-          <text x="536" y="256" textAnchor="middle" className="diagram-footnote">
-            Unity-gain feedback (Vout → op-amp −)
+          <text x="540" y="256" textAnchor="middle" className="diagram-footnote">
+            Follower feedback (Vout → −)
           </text>
         </svg>
       </div>
