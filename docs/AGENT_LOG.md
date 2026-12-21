@@ -1,5 +1,6 @@
 # Engineering log
 ## Codex
+2026-12-21 PET 3C-3. Antigravity base b598454 on feat/interactive-lab-3d3c. Product 1d0e8af extends apps/api/{education,main}.py, contracts/education.openapi.json, src/circuitmedic/lab.py and tests/test_education_api.py. Cached options under session lock. Product files differ from frozen 86711c4. Do not use product tree for evaluation. No scientific changes or reserved runs. 103 pytest passed including PHY-09 and concurrent read. Compared 24 HTTP responses against 4fc9447 in memory using fixed H1 readings with M03=-0.003 V, guided M02/M03/M05 diagnosis and practice M03/M04/M05/M02 abstention. Identical status and bytes after session UUID normalization. Typecheck and 21 Vitest passed. Live Vite 5174 to API 8000 verified signatures, options, no-store, stale 409 and benchmark 503. No blockers.
 2026-12-21 PET 3C-0..2. Base 4fc9447, ecd5626. Mounted apps/api/education.py from main.py, added contracts/education.openapi.json and tests/test_education_api.py. Locked sync and pytest 99 passed. Restored main.py line endings for minimal product diff. Candidate 86711c4 unchanged.
 M0 contract tests/test_contract.py passed (1). Freeze A established. Worktrees CircuitMedic-{codex,antigravity,grok} from this revision.
 2026-12-20 PET M0 initialized local foundation, docs, uv lock and contracts. Research unchanged. No remote.
