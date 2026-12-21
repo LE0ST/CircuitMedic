@@ -88,10 +88,26 @@ Use [Freeze A v1.1](EXPERIMENTS.md) verbatim. Random uniformly chooses feasible 
 
 ### Commands for a future authorized run only
 
-PowerShell 7 on the recorded machine. Use a new detached worktree. Keep the integration evidence folder intact. The existing verifier runs under a non-main name to avoid rewriting calibration preflight.json. It checks the pinned manifest and imported engine without running a partition. Stop at any failed check.
+Target **PowerShell 7.7.1** (Core, minimum 7.3). Windows PowerShell 5.1 is unsupported. This procedure grants no authorization. Only after separate approval, save the PowerShell block below verbatim as a UTF-8 script outside the repository, for example G:\Desarrollo\CircuitMedic-final.ps1. Launch from PowerShell with the following command. Use the full path to the 7.7.1 pwsh.exe if multiple versions are installed.
 
 ~~~powershell
+pwsh.exe -NoLogo -NoProfile -NonInteractive -File 'G:\Desarrollo\CircuitMedic-final.ps1'
+if ($LASTEXITCODE -ne 0) { throw "Evaluation process failed ($LASTEXITCODE). Preserve evidence and stop." }
+~~~
+
+Record the executable and actual version with the transcript. Native failures can throw before the explicit exit-code checks. Both paths require stopping without retry.
+
+Use a new detached worktree. Keep the integration evidence folder intact. The existing verifier runs under a non-main name to avoid rewriting calibration preflight.json. It checks the pinned manifest and imported engine without running a partition. Stop at any failed check.
+
+~~~powershell
+#Requires -Version 7.3
 $ErrorActionPreference = 'Stop'
+$version = $PSVersionTable.PSVersion
+Write-Output "PowerShell $version at $PSHOME"
+if ($PSVersionTable.PSEdition -ne 'Core' -or $version -lt [version]'7.3') {
+    throw 'PowerShell Core 7.3 or newer is required.'
+}
+if ($version.ToString() -ne '7.7.1') { Write-Warning 'Target is PowerShell 7.7.1. Record the version difference.' }
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location G:\Desarrollo\03-Hackatones\CircuitMedic
 $candidate = '86711c463eff95ac1e0e503fcbc6fa72831bbcab'
@@ -100,19 +116,29 @@ $verify = (Resolve-Path 'experiments/results/calibration-86711c4/verify.py').Pat
 if ((Get-FileHash $verify).Hash -ne 'f5a494f28cffbfcf3689a14a21ec0d87e26e0479de34498f8c7e9a65ce929b2c') { throw 'Verifier mismatch' }
 if (Test-Path $dest) { throw 'Preserve prior worktree and inspect' }
 git worktree add --detach $dest $candidate
+if ($LASTEXITCODE -ne 0) { throw "git worktree failed ($LASTEXITCODE)." }
 Set-Location $dest
 uv sync --offline --locked --python 3.12.14 --link-mode copy
+if ($LASTEXITCODE -ne 0) { throw "uv sync failed ($LASTEXITCODE)." }
 uv pip check
+if ($LASTEXITCODE -ne 0) { throw "uv pip failed ($LASTEXITCODE)." }
 uv run --offline --locked python -c "import runpy,sys; runpy.run_path(sys.argv[1],run_name='preflight_only')" $verify
-if ((git rev-parse HEAD) -ne $candidate -or (git status --porcelain)) { throw 'Unexpected checkout' }
+if ($LASTEXITCODE -ne 0) { throw "uv run failed ($LASTEXITCODE)." }
+$head = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw "git rev-parse failed ($LASTEXITCODE)." }
+$changes = git status --porcelain
+if ($LASTEXITCODE -ne 0) { throw "git status failed ($LASTEXITCODE)." }
+if ($head -ne $candidate -or $changes) { throw 'Unexpected checkout' }
 if (Test-Path experiments/results/final.json) { throw 'Existing output' }
 $start = Get-Date -Format o
 uv run --offline --locked python -m experiments.benchmarks.run_final --authorize-final
+if ($LASTEXITCODE -ne 0) { throw "uv run failed ($LASTEXITCODE)." }
 $end = Get-Date -Format o
 $start
 $end
 Get-FileHash experiments/results/final.json -Algorithm SHA256
 git status --short
+if ($LASTEXITCODE -ne 0) { throw "git status failed ($LASTEXITCODE)." }
 ~~~
 
 Allow roughly 8–11 minutes of CPU execution (15,500 scored cases scaled from 33.11 s per 1,000 calibration cases and 20.07 s per 500 development cases, excluding setup). This estimate is not a measured final runtime. Do not truncate slow runs.
