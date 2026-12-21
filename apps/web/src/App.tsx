@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, type LabApiClient } from './api/client';
 import {
   FixtureEducationApiClient,
@@ -12,6 +12,8 @@ import { BrandMark } from './components/BrandMark';
 import { GuidedPanel } from './components/GuidedPanel';
 import { PracticePanel } from './components/PracticePanel';
 import { SchematicSvg } from './components/SchematicSvg';
+import { SettingsPanel } from './components/SettingsPanel';
+import { ThemeSegmentedControl } from './components/ThemeSegmentedControl';
 import { Workbench3D } from './components/Workbench3D';
 import {
   createInitialGuidedPresentationState,
@@ -23,7 +25,10 @@ import {
   type PredictionChoice,
   type Stage1StepId,
 } from './guided/presentation';
-import { useTheme, type ThemePref } from './theme/theme';
+import {
+  usePreferences,
+  type ResolvedGraphicsQuality,
+} from './preferences/preferences';
 import type {
   CatalogResponse,
   HypothesisId,
@@ -97,13 +102,33 @@ export function App({
   );
   const isFixtureClient = client instanceof FixtureLabApiClient;
 
-  const { themePref, theme, setThemePref, cycleThemePref } = useTheme();
+  const {
+    themePref,
+    theme,
+    graphicsQuality,
+    reduceMotion,
+    disableVisualEffects,
+    setThemePref,
+    setGraphicsQuality,
+    setReduceMotion,
+    setDisableVisualEffects,
+    resetPreferences,
+  } = usePreferences();
+
+  const [resolvedQuality, setResolvedQuality] = useState<ResolvedGraphicsQuality | null>(null);
 
   const [route, setRoute] = useState<AppRoute>(() => {
     if (initialTab === 'benchmark') return 'benchmark';
     if (initialStage === 'welcome') return 'welcome';
     return initialTab;
   });
+  const [welcomeExiting, setWelcomeExiting] = useState(false);
+  const [labEntering, setLabEntering] = useState(false);
+  const [stageDirection, setStageDirection] = useState<'forward' | 'backward'>('forward');
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 1040 : true,
+  );
+  const [panelWidthPx, setPanelWidthPx] = useState<number>(430);
   const [renderView, setRenderView] = useState<RenderView>('3d');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -144,13 +169,48 @@ export function App({
   const sessionsRef = useRef<Partial<Record<SessionMode, SessionState>>>({});
   sessionsRef.current = sessionsByMode;
   const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const panelHostRef = useRef<HTMLElement | null>(null);
+  const welcomeTimerRef = useRef<number | null>(null);
+  const labEnterTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (welcomeTimerRef.current !== null) {
+        window.clearTimeout(welcomeTimerRef.current);
+      }
+      if (labEnterTimerRef.current !== null) {
+        window.clearTimeout(labEnterTimerRef.current);
+      }
     };
   }, []);
+
+  // Track desktop/mobile breakpoint cleanly so 3D rightInsetPx stays accurate.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleWinResize = () => {
+      setIsDesktopViewport(window.innerWidth > 1040);
+    };
+    window.addEventListener('resize', handleWinResize);
+    return () => window.removeEventListener('resize', handleWinResize);
+  }, []);
+
+  // Observe right panel width on desktop for exact HUD, schematic, and camera view-offset sync.
+  useEffect(() => {
+    const el = panelHostRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const updateWidth = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      if (next > 0) {
+        setPanelWidthPx((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [route, isDesktopViewport]);
 
   // Close mobile drawer on Escape
   useEffect(() => {
@@ -166,6 +226,13 @@ export function App({
   }, [mobileMenuOpen]);
 
   const currentMode: SessionMode = route === 'practice' ? 'practice' : 'guided';
+  const connectionModeLabel =
+    client.mode === 'api'
+      ? 'Server API connected'
+      : 'Development fixtures (local offline simulation)';
+
+  const rightInsetPx =
+    isDesktopViewport && (route === 'guided' || route === 'practice') ? panelWidthPx : 0;
   const activeSession = route === 'benchmark' ? null : (sessionsByMode[currentMode] ?? null);
   const workbenchStage: WorkbenchStage = route === 'welcome' ? 'welcome' : 'active';
 
@@ -461,6 +528,9 @@ export function App({
 
         // Advance Guided flow cleanly when a measurement lands.
         if (mode === 'guided' && def) {
+          if (guidedState.stage === 5 && def.node === 'A') {
+            setStageDirection('forward');
+          }
           setGuidedState((prev) => {
             if (prev.stage === 3 && def.node === 'VOUT') {
               return { ...prev, completedStages: markCompleted(prev.completedStages, 3) };
@@ -526,6 +596,7 @@ export function App({
         setStagedBoardHypothesis(null);
         setSessionsByMode((prev) => ({ ...prev, [mode]: updated }));
         if (mode === 'guided') {
+          setStageDirection('forward');
           setGuidedState((prev) => ({
             ...prev,
             stage: 8,
@@ -568,6 +639,7 @@ export function App({
       setStagedBoardHypothesis(null);
       setSessionsByMode((prev) => ({ ...prev, [mode]: updated }));
       if (mode === 'guided') {
+        setStageDirection('forward');
         setGuidedState((prev) => ({
           ...prev,
           stage: 8,
@@ -675,11 +747,75 @@ export function App({
     }
   };
 
-  const navigateTo = (target: AppRoute) => {
-    setRoute(target);
+  const cancelWelcomeTimers = () => {
+    if (welcomeTimerRef.current !== null) {
+      window.clearTimeout(welcomeTimerRef.current);
+      welcomeTimerRef.current = null;
+    }
+    if (labEnterTimerRef.current !== null) {
+      window.clearTimeout(labEnterTimerRef.current);
+      labEnterTimerRef.current = null;
+    }
+  };
+
+  const triggerLabEntrance = () => {
+    if (reduceMotion) {
+      setLabEntering(false);
+      return;
+    }
+    setLabEntering(true);
+    labEnterTimerRef.current = window.setTimeout(() => {
+      labEnterTimerRef.current = null;
+      if (mountedRef.current) setLabEntering(false);
+    }, 560);
+  };
+
+  const transitionFromWelcome = (target: 'guided' | 'practice') => {
+    cancelWelcomeTimers();
     setStagedBoardHypothesis(null);
+    setSelectedHypothesis(null);
+
+    const finalize = () => {
+      setWelcomeExiting(false);
+      setRoute(target);
+      triggerLabEntrance();
+      if (target === 'guided') {
+        setStageDirection('forward');
+        const existing = sessionsRef.current.guided;
+        if (existing && existing.outcome) {
+          void startSession('guided', { resetGuided: true });
+        } else {
+          setGuidedState(createInitialGuidedPresentationState());
+        }
+      }
+    };
+
+    if (reduceMotion || route !== 'welcome') {
+      finalize();
+      return;
+    }
+
+    setWelcomeExiting(true);
+    welcomeTimerRef.current = window.setTimeout(() => {
+      welcomeTimerRef.current = null;
+      if (mountedRef.current) finalize();
+    }, 240);
+  };
+
+  const navigateTo = (target: AppRoute) => {
+    cancelWelcomeTimers();
+    setWelcomeExiting(false);
     setMobileMenuOpen(false);
+    setStagedBoardHypothesis(null);
+
+    if (route === 'welcome' && (target === 'guided' || target === 'practice')) {
+      transitionFromWelcome(target);
+      return;
+    }
+
+    setRoute(target);
     if (target === 'guided') {
+      setStageDirection('forward');
       const existing = sessionsByMode.guided;
       if (existing && existing.outcome) {
         void startSession('guided', { resetGuided: true });
@@ -688,18 +824,11 @@ export function App({
   };
 
   const handleStartGuidedFromWelcome = () => {
-    setRoute('guided');
-    setStagedBoardHypothesis(null);
-    setSelectedHypothesis(null);
-    const existing = sessionsByMode.guided;
-    if (existing && existing.outcome) {
-      void startSession('guided', { resetGuided: true });
-    } else {
-      setGuidedState(createInitialGuidedPresentationState());
-    }
+    transitionFromWelcome('guided');
   };
 
   const handleSetGuidedStage = (nextStage: GuidedStage) => {
+    setStageDirection(nextStage < guidedState.stage ? 'backward' : 'forward');
     setGuidedState((prev) => {
       const nextCompleted =
         nextStage > prev.stage ? markCompleted(prev.completedStages, prev.stage) : prev.completedStages;
@@ -759,11 +888,7 @@ export function App({
     return Array.from(set);
   }, [activeSession, projection?.ambiguousPartsVisible]);
 
-  const themeChoices: Array<{ id: ThemePref; label: string }> = [
-    { id: 'light', label: 'Light' },
-    { id: 'dark', label: 'Dark' },
-    { id: 'system', label: 'System' },
-  ];
+  const stageProgressPct = ((guidedState.stage - 1) / (GUIDED_STAGES.length - 1)) * 100;
 
   return (
     <div className="app-shell">
@@ -833,20 +958,25 @@ export function App({
             </div>
           )}
 
-          <div className="theme-toggle" role="group" aria-label="Color theme">
-            {themeChoices.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="seg-btn"
-                data-theme-choice={c.id}
-                aria-pressed={themePref === c.id}
-                onClick={() => setThemePref(c.id)}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+          <ThemeSegmentedControl
+            value={themePref}
+            onChange={setThemePref}
+            compact
+            showLabels={false}
+          />
+
+          <SettingsPanel
+            themePref={themePref}
+            graphicsQuality={graphicsQuality}
+            resolvedQuality={resolvedQuality}
+            reduceMotion={reduceMotion}
+            disableVisualEffects={disableVisualEffects}
+            onSetThemePref={setThemePref}
+            onSetGraphicsQuality={setGraphicsQuality}
+            onSetReduceMotion={setReduceMotion}
+            onSetDisableVisualEffects={setDisableVisualEffects}
+            onResetPreferences={resetPreferences}
+          />
 
           {showViewToggle && (
             <button
@@ -859,22 +989,21 @@ export function App({
               New Session
             </button>
           )}
-
-          <span className={`mode-pill ${client.mode === 'api' ? 'is-live' : 'is-fixture'}`}>
-            {client.mode === 'api' ? 'Live API' : 'Dev Fixtures'}
-          </span>
         </div>
 
         <div className="mobile-actions">
-          <button
-            type="button"
-            className="mobile-theme-btn"
-            onClick={cycleThemePref}
-            aria-label={`Switch color theme (current: ${themePref})`}
-          >
-            <span className="mobile-theme-dot" aria-hidden="true" />
-            <span>{themePref === 'light' ? 'Light' : themePref === 'dark' ? 'Dark' : 'Sys'}</span>
-          </button>
+          <SettingsPanel
+            themePref={themePref}
+            graphicsQuality={graphicsQuality}
+            resolvedQuality={resolvedQuality}
+            reduceMotion={reduceMotion}
+            disableVisualEffects={disableVisualEffects}
+            onSetThemePref={setThemePref}
+            onSetGraphicsQuality={setGraphicsQuality}
+            onSetReduceMotion={setReduceMotion}
+            onSetDisableVisualEffects={setDisableVisualEffects}
+            onResetPreferences={resetPreferences}
+          />
           <button
             ref={mobileMenuBtnRef}
             type="button"
@@ -982,19 +1111,13 @@ export function App({
 
               <div className="mobile-drawer-section">
                 <span className="mobile-drawer-label">Color theme</span>
-                <div className="theme-toggle mobile-seg-full" role="group" aria-label="Mobile color theme">
-                  {themeChoices.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="seg-btn"
-                      aria-pressed={themePref === c.id}
-                      onClick={() => setThemePref(c.id)}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
+                <ThemeSegmentedControl
+                  value={themePref}
+                  onChange={setThemePref}
+                  fullWidth
+                  showLabels
+                  ariaLabel="Mobile color theme"
+                />
               </div>
 
               {showViewToggle && (
@@ -1018,19 +1141,24 @@ export function App({
       )}
 
       <main
-        className="workspace"
+        className={`workspace${welcomeExiting ? ' is-welcome-exiting' : ''}${labEntering ? ' is-lab-entering' : ''}`}
         data-route={route}
         data-stage={route === 'guided' ? String(guidedState.stage) : undefined}
+        style={{ '--active-panel-w': `${rightInsetPx}px` } as CSSProperties}
       >
         {/* Guided horizontal stage rail — NO duplicate numbering */}
         {route === 'guided' && (
           <div className="stage-rail-wrap">
-            <nav className="stage-rail" aria-label="Guided lesson progress">
+            <nav
+              className="stage-rail"
+              aria-label="Guided lesson progress"
+              style={{ '--stage-progress': `${stageProgressPct}%` } as CSSProperties}
+            >
               {GUIDED_STAGES.map((st, idx) => {
                 const isCurrent = guidedState.stage === st.num;
                 const isDone = guidedState.completedStages.includes(st.num) && !isCurrent;
                 return (
-                  <span key={st.num} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span key={st.num} className="rail-item">
                     <button
                       type="button"
                       className={`rail-step ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`}
@@ -1039,7 +1167,7 @@ export function App({
                       data-stage-btn={st.num}
                     >
                       <span className="rail-num">{isDone ? '✓' : st.num}</span>
-                      <span>{st.title}</span>
+                      <span className="rail-label">{st.title}</span>
                     </button>
                     {idx < GUIDED_STAGES.length - 1 && (
                       <span className="rail-sep" aria-hidden="true">
@@ -1049,6 +1177,7 @@ export function App({
                   </span>
                 );
               })}
+              <span className="stage-rail-progress" aria-hidden="true" />
             </nav>
           </div>
         )}
@@ -1068,13 +1197,22 @@ export function App({
                   <Workbench3D
                     catalog={catalog}
                     session={activeSession}
-                    stage={workbenchStage}
+                    stage={welcomeExiting ? 'active' : workbenchStage}
                     selectedNode={selectedNode}
                     selectedFrequencyHz={selectedFrequencyHz}
                     stagedHypothesis={stagedBoardHypothesis}
                     isSubmitting={isSubmitting}
                     resetSignal={resetSignal}
                     theme={theme}
+                    rightInsetPx={
+                      welcomeExiting && isDesktopViewport
+                        ? 430
+                        : rightInsetPx
+                    }
+                    graphicsQuality={graphicsQuality}
+                    reduceMotion={reduceMotion}
+                    disableVisualEffects={disableVisualEffects}
+                    onResolvedQualityChange={setResolvedQuality}
                     isHidden={route === 'benchmark' || (renderView === 'schematic' && route !== 'welcome')}
                     suppressDominantSignals={projection.suppressDominantSignals}
                     recommendedNodeOverride={projection.recommendedNodeOverride}
@@ -1149,7 +1287,7 @@ export function App({
           </section>
 
           {/* Route Overlay / Panel */}
-          <section className="panel-host" aria-live="polite">
+          <section ref={panelHostRef} className="panel-host" aria-live="polite">
             {noticeBanner && (
               <div className="wb-banner is-notice" role="status" data-testid="notice-banner" style={{ marginBottom: 12, borderRadius: 8 }}>
                 <span>{noticeBanner}</span>
@@ -1204,8 +1342,7 @@ export function App({
                   </button>
                 </div>
                 <p className="welcome-hint">
-                  Drag to orbit the board &middot; Scroll to zoom &middot; Switch Light/Dark in the
-                  top bar.
+                  Drag to rotate &middot; Scroll to zoom
                 </p>
               </div>
             )}
@@ -1224,6 +1361,8 @@ export function App({
                 selectedHypothesis={selectedHypothesis}
                 stagedBoardHypothesis={stagedBoardHypothesis}
                 isSubmitting={isSubmitting}
+                stageDirection={stageDirection}
+                connectionModeLabel={connectionModeLabel}
                 onSetStage={handleSetGuidedStage}
                 onSetStage1Step={(step: Stage1StepId) =>
                   setGuidedState((prev) => ({ ...prev, stage1Step: step }))
@@ -1279,6 +1418,7 @@ export function App({
                   setGuidedState((prev) => ({ ...prev, confirmingEarly: open }))
                 }
                 onRestartLesson={() => {
+                  setStageDirection('forward');
                   setGuidedState(createInitialGuidedPresentationState());
                   void startSession('guided', { resetGuided: true });
                 }}
@@ -1299,6 +1439,7 @@ export function App({
                 isSubmitting={isSubmitting}
                 isFixtureClient={isFixtureClient}
                 practiceScenario={practiceScenario}
+                connectionModeLabel={connectionModeLabel}
                 onScenarioChange={handleScenarioChange}
                 onMeasure={(id) => void handleMeasure(id)}
                 onSelectHypothesis={(hypId) => {
@@ -1315,7 +1456,9 @@ export function App({
               />
             )}
 
-            {route === 'benchmark' && <BenchmarkPanel client={client} />}
+            {route === 'benchmark' && (
+              <BenchmarkPanel client={client} connectionModeLabel={connectionModeLabel} />
+            )}
           </section>
         </div>
       </main>

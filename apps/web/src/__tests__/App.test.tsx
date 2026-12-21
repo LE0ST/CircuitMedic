@@ -26,9 +26,13 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       />,
     );
 
-    // Welcome view: clean editorial entry, zero residual HUD
+    // Welcome view: clean editorial entry, zero residual HUD, simplified hint, no Live API pill
     expect(await screen.findByTestId('welcome-overlay')).toBeInTheDocument();
     expect(screen.getByText('Learn to diagnose circuits.')).toBeInTheDocument();
+    expect(screen.getByText(/Drag to rotate · Scroll to zoom/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Switch Light\/Dark/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live API/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dev Fixtures/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('budget-display')).not.toBeInTheDocument();
 
     // Enter Guided Lesson -> Stage 1 Understand (no duplicate rail numbering)
@@ -59,31 +63,31 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(await screen.findByTestId('ambiguity-callout')).toHaveTextContent('R1 + R2');
     expect(screen.getAllByText(/Equally likely/i).length).toBeGreaterThanOrEqual(2);
 
-    // Stage 5 Investigate: optional M01 keeps tie, suggestion is voluntary, M05 advances to Compare
+    // Stage 5 Investigate: optional Output · 500 Hz (M01) keeps tie, suggestion is voluntary, Node A · 1.59 kHz (M05) advances to Compare
     await user.click(screen.getByTestId('guided-next-btn'));
-    await user.click(screen.getByRole('button', { name: /M01:/i }));
+    await user.click(document.querySelector('[data-measurement-id="M01"]') as HTMLButtonElement);
     expect(await screen.findByTestId('budget-display')).toHaveTextContent('Credits: 4 / 6');
     await user.click(screen.getByTestId('toggle-suggestion-btn'));
-    expect(await screen.findByText(/Unlike Vout, internal node A/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /M05:/i }));
+    expect(await screen.findByText(/Unlike the output, internal Node A/i)).toBeInTheDocument();
+    await user.click(document.querySelector('[data-measurement-id="M05"]') as HTMLButtonElement);
 
     // Stage 6 Compare BEFORE answer: posterior/entropy/Ready status MUST be hidden!
     expect(
       await screen.findByText('Compare predictions against what we observed'),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-status')).not.toHaveTextContent(/Ready to Diagnose/i);
+    expect(screen.getByTestId('session-status')).not.toHaveTextContent(/Ready to diagnose/i);
     expect(screen.getByTestId('guided-next-btn')).toBeDisabled();
 
     // Answer Compare -> reveals real posterior and rounded-percentage caveat
-    await user.click(screen.getByRole('button', { name: /H2 — R2 doubled/i }));
+    await user.click(screen.getByRole('button', { name: /R2 doubled \(second resistor\)/i }));
     expect(await screen.findByTestId('posterior-chart')).toBeInTheDocument();
     expect(screen.getByTestId('compare-feedback')).toHaveTextContent(/Matches the evidence/i);
     expect(screen.getByTestId('rounding-caveat')).toHaveTextContent(/not absolute certainty/i);
 
     // Stage 7 Diagnose: starts EMPTY, requires explicit selection + confirmation
     await user.click(screen.getByTestId('guided-next-btn'));
-    const select = await screen.findByLabelText(/Select hypothesis/i);
+    const select = await screen.findByLabelText(/Select explanation/i);
     expect(select).toHaveDisplayValue('Select your diagnosis');
     expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
 
@@ -94,7 +98,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     // Stage 8 Review: terminal outcome revealed + restart resets cleanly
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Correct Diagnosis');
-    expect(outcome).toHaveTextContent('H2');
+    expect(outcome).toHaveTextContent('R2 doubled');
 
     await user.click(screen.getByRole('button', { name: /Start New Case/i }));
     expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
@@ -116,7 +120,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     const thresholdLine = await screen.findByTestId('threshold-line');
     const thresholdLabel = screen.getByTestId('threshold-label');
     expect(thresholdLine).toHaveStyle({ left: '88%' });
-    expect(thresholdLabel).toHaveTextContent('Threshold 88.0%');
+    expect(thresholdLabel).toHaveTextContent('Target confidence (88.0%)');
   });
 
   it('handles CM-03 negative estimates, preserves ambiguity on insufficient_evidence, and supports abstention', async () => {
@@ -136,21 +140,21 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       'stress_negative_and_abstain',
     );
     await waitFor(() => {
-      expect(screen.getByTestId('budget-display')).toHaveTextContent('6 / 6 credits');
+      expect(screen.getByTestId('budget-display')).toHaveTextContent('Credits left: 6 / 6');
     });
 
-    await user.click(screen.getByRole('button', { name: /M03:/i }));
+    await user.click(document.querySelector('[data-measurement-id="M03"]') as HTMLButtonElement);
 
     const negWarning = await screen.findByTestId('negative-warning');
     expect(negWarning).toHaveTextContent(NEGATIVE_ESTIMATE_WARNING);
     expect(screen.getAllByText('-0.0124 V').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByTestId('session-status')).toHaveTextContent('Insufficient Evidence');
-    expect(screen.getByTestId('ambiguity-callout')).toHaveTextContent('H1 / H2');
+    expect(screen.getByTestId('session-status')).toHaveTextContent('Not enough evidence');
+    expect(screen.getByTestId('ambiguity-callout')).toHaveTextContent('R1 doubled / R2 doubled');
 
     await user.click(screen.getByTestId('abstain-btn'));
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Abstained');
-    expect(outcome).toHaveTextContent('is_correct = null');
+    expect(outcome).toHaveTextContent('is_correct=null');
   });
 
   it('locks duplicate clicks synchronously while a mutation is in flight', async () => {
@@ -185,7 +189,11 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       />,
     );
 
-    const m02Btn = await screen.findByRole('button', { name: /M02:/i });
+    const m02Btn = await waitFor(() => {
+      const el = document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement | null;
+      if (!el) throw new Error('M02 button not ready');
+      return el;
+    });
     await user.dblClick(m02Btn);
     expect(takeSpy).toHaveBeenCalledTimes(1);
     expect(m02Btn).toBeDisabled();
@@ -195,7 +203,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       expected_revision: 0,
     });
     resolveMeasure(updated);
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
+    expect(await screen.findByTestId('session-status')).toHaveTextContent('Tied readings');
   });
 
   it('recovers from 409 REVISION_CONFLICT via getSession refetch', async () => {
@@ -231,11 +239,17 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
         initialStage="active"
       />,
     );
-    await user.click(await screen.findByRole('button', { name: /M02:/i }));
+    await user.click(
+      await waitFor(() => {
+        const el = document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement | null;
+        if (!el) throw new Error('M02 button not ready');
+        return el;
+      }),
+    );
 
     expect(await screen.findByTestId('notice-banner')).toHaveTextContent('409 REVISION_CONFLICT');
     expect(getSessionSpy).toHaveBeenCalledWith(s0.session_id);
-    expect(await screen.findByTestId('session-status')).toHaveTextContent('Nominal Ambiguity');
+    expect(await screen.findByTestId('session-status')).toHaveTextContent('Tied readings');
   });
 
   it('handles 404 SESSION_NOT_FOUND gracefully with session restart prompt', async () => {
@@ -271,7 +285,13 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
         initialStage="active"
       />,
     );
-    await user.click(await screen.findByRole('button', { name: /M02:/i }));
+    await user.click(
+      await waitFor(() => {
+        const el = document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement | null;
+        if (!el) throw new Error('M02 button not ready');
+        return el;
+      }),
+    );
     const banner = await screen.findByTestId('notice-banner');
     expect(banner).toHaveTextContent(/no longer available/i);
     expect(within(banner).getByRole('button', { name: /Start New Session/i })).toBeInTheDocument();
@@ -297,10 +317,12 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
         initialStage="active"
       />,
     );
+    const advDetails = await screen.findByTestId('advanced-metrics-details');
+    await user.click(within(advDetails).getByText(/Advanced model metrics/i));
     expect(await screen.findByTestId('measurement-options-unavailable')).toHaveTextContent(
       /unavailable/i,
     );
-    await user.click(screen.getByRole('button', { name: /M02:/i }));
+    await user.click(document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement);
     await user.click(screen.getByTestId('toggle-practice-compare'));
     expect(await screen.findByTestId('nominal-unavailable-notice')).toHaveTextContent(
       /unavailable/i,
@@ -343,13 +365,16 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       />,
     );
 
+    const advDetails = await screen.findByTestId('advanced-metrics-details');
+    await user.click(within(advDetails).getByText(/Advanced model metrics/i));
+
     const m01Util = await screen.findByTestId('meas-option-utility-M01');
     expect(m01Util).toHaveTextContent('0.000 bits');
     expect(m01Util).not.toHaveTextContent('-0.000');
     expect(screen.getByTestId('meas-option-utility-M02')).toHaveTextContent('1.500 bits / cr');
 
     // Taking a real measurement increments revision and refreshes options
-    await user.click(screen.getByRole('button', { name: /M02:/i }));
+    await user.click(document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement);
     const m05Util = await screen.findByTestId('meas-option-utility-M05');
     expect(m05Util).toHaveTextContent('0.500 bits / cr');
     expect(calls.some((c) => c.rev === 1)).toBe(true);
@@ -406,7 +431,9 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       />,
     );
 
-    await user.click(await screen.findByRole('button', { name: /M02:/i }));
+    const advDetails = await screen.findByTestId('advanced-metrics-details');
+    await user.click(within(advDetails).getByText(/Advanced model metrics/i));
+    await user.click(document.querySelector('[data-measurement-id="M02"]') as HTMLButtonElement);
     expect(await screen.findByTestId('meas-option-utility-M05')).toHaveTextContent('0.999 bits');
 
     // Now resolve the delayed rev 0 response (plus wrong session_id) — MUST be discarded
@@ -470,6 +497,8 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
 
     expect(await screen.findByTestId('notice-banner')).toHaveTextContent('409');
     expect(getSessionSpy).toHaveBeenCalledWith(s0.session_id);
+    const advDetails = await screen.findByTestId('advanced-metrics-details');
+    await userEvent.setup().click(within(advDetails).getByText(/Advanced model metrics/i));
     expect(await screen.findByTestId('meas-option-utility-M05')).toHaveTextContent('0.500 bits / cr');
     unmount();
 
@@ -620,5 +649,74 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
 
     await user.click(screen.getByTestId('view-schematic-btn'));
     expect(screen.getAllByText('Unity-Gain Sallen-Key Low-Pass Filter').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('opens Settings popover, switches graphics/accessibility preferences without resetting the lesson, and resets cleanly', async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="guided"
+        initialStage="active"
+      />,
+    );
+
+    // Advance to Stage 2 first so we can verify settings changes do NOT reset lesson progress
+    await user.click(await screen.findByRole('button', { name: 'TP-A (Node A)' }));
+    await user.click(screen.getByTestId('guided-next-btn'));
+    expect(await screen.findByText('Form a prediction first')).toBeInTheDocument();
+
+    const settingsBtn = screen.getAllByTestId('settings-btn')[0];
+    await user.click(settingsBtn);
+    const dialog = await screen.findByTestId('settings-panel');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Performance' }));
+    await user.click(within(dialog).getByTestId('reduce-motion-toggle'));
+    await user.click(within(dialog).getByTestId('disable-effects-toggle'));
+
+    expect(document.documentElement.dataset.reduceMotion).toBe('true');
+    expect(document.documentElement.dataset.visualEffects).toBe('off');
+    const saved = JSON.parse(window.localStorage.getItem('circuitmedic.preferences.v1') ?? '{}');
+    expect(saved.graphicsQuality).toBe('performance');
+    expect(saved.reduceMotion).toBe(true);
+    expect(saved.disableVisualEffects).toBe(true);
+
+    // Active lesson stage stayed on Stage 2
+    expect(screen.getByText('Form a prediction first')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByTestId('reset-settings-btn'));
+    expect(document.documentElement.dataset.visualEffects).toBe('on');
+    expect(window.localStorage.getItem('circuitmedic.preferences.v1')).toBeNull();
+
+    // Escape closes settings popover
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('settings-panel')).not.toBeInTheDocument();
+  });
+
+  it('supports directional forward/backward Guided transitions and anti-leak How does the AI work?', async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="guided"
+        initialStage="active"
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'TP-A (Node A)' }));
+    const howAi = screen.getByTestId('how-ai-works');
+    await user.click(within(howAi).getByText('How does the AI work?'));
+    // In Stage 1 (suppressed), live entropy bits MUST NOT be leaked
+    expect(howAi.textContent).not.toMatch(/Right now the server reports/i);
+
+    await user.click(screen.getByTestId('guided-next-btn'));
+    expect(await screen.findByText('Form a prediction first')).toBeInTheDocument();
+    expect(document.querySelector('.guided-stage-body')).toHaveClass('is-enter-forward');
+
+    await user.click(screen.getByRole('button', { name: /Back/i }));
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    expect(document.querySelector('.guided-stage-body')).toHaveClass('is-enter-backward');
   });
 });

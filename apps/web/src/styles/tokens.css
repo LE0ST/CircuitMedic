@@ -116,10 +116,21 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Shared typography & semantic tokens */
+/* Shared typography, motion & semantic tokens */
 :root {
   --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  /* Motion design tokens (FASE 3D-3C.4B) */
+  --motion-hover: 140ms;
+  --motion-press: 100ms;
+  --motion-select: 200ms;
+  --motion-feedback: 240ms;
+  --motion-stage: 290ms;
+  --motion-expand: 400ms;
+  --motion-bar: 460ms;
+  --motion-welcome: 520ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root,
