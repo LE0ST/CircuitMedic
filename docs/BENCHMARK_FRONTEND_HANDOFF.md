@@ -1,6 +1,6 @@
 # Benchmark frontend handoff · Antigravity
 
-**Contract frozen at 46d75bc56243b1a22935dfc54874915d1495c829. Visual work awaits Leonardo’s approval.** Preserve the accepted lab and use the Vite /api proxy to 127.0.0.1:8000 with VITE_API_MODE=api and empty VITE_API_BASE_URL. No new client dependencies are necessary.
+**Contract frozen at 46d75bc56243b1a22935dfc54874915d1495c829. Leonardo approved Benchmark visual work on 2026-12-22 PET. Use product baseline b3562781794bafe8000df9b96d17a520f13e8c99 and frozen Benchmark API v1.0.0.** Preserve the accepted lab and use the Vite /api proxy to 127.0.0.1:8000 with VITE_API_MODE=api and empty VITE_API_BASE_URL. No new client dependencies are necessary.
 
 | Read-only GET | Purpose |
 |---|---|
