@@ -1,6 +1,10 @@
+import type { GraphicsQuality, ResolvedGraphicsQuality } from '../preferences/preferences';
+import type { ResolvedTheme } from '../theme/theme';
 import type { CatalogResponse, HypothesisId, NodeId, SessionState } from '../types/api';
 
 export type WorkbenchStage = 'welcome' | 'active';
+
+export type GuidedHighlight = 'path' | 'c1' | 'c2' | 'follower' | null;
 
 export type DiagnosableComponentId = 'R1' | 'R2' | 'C1' | 'C2';
 
@@ -12,6 +16,13 @@ export type InspectablePartId =
   | 'NODE_B'
   | 'VIN'
   | 'GND';
+
+export const COMPONENT_FAULT_LABEL: Record<DiagnosableComponentId, string> = {
+  R1: 'R1 doubled',
+  R2: 'R2 doubled',
+  C1: 'C1 doubled',
+  C2: 'C2 doubled',
+};
 
 export const COMPONENT_TO_HYPOTHESIS: Record<DiagnosableComponentId, HypothesisId> = {
   R1: 'H1',
@@ -149,6 +160,17 @@ export interface Workbench3DSnapshot {
   stagedHypothesis: HypothesisId | null;
   isMeasuring: boolean;
   reducedMotion: boolean;
+  suppressDominantSignals?: boolean;
+  recommendedNodeOverride?: NodeId | null | undefined;
+  dmmStatusOverride?: string | null;
+  allowComponentStaging?: boolean;
+  guidedHighlight?: GuidedHighlight;
+  theme?: ResolvedTheme;
+  isHidden?: boolean;
+  rightInsetPx?: number;
+  transitionDurationMs?: number;
+  graphicsQuality?: GraphicsQuality;
+  disableVisualEffects?: boolean;
 }
 
 export interface Workbench3DMetrics {
@@ -159,25 +181,58 @@ export interface Workbench3DMetrics {
   pixelRatio: number;
   rendererInfo: string;
   renderMode: 'on-demand';
+  resolvedQuality: ResolvedGraphicsQuality;
+  bufferWidth: number;
+  bufferHeight: number;
+  shadowsEnabled: boolean;
+  idleRenderActive: boolean;
+  timestampMs?: number;
+  containerWidth?: number;
+  containerHeight?: number;
+  aspectRatio?: number;
+  cameraPos?: [number, number, number];
+  cameraTarget?: [number, number, number];
+  cameraZoom?: number;
+  rightInsetPx?: number;
+  targetRightInsetPx?: number;
+  probePos?: [number, number, number];
+  shadowUpdateCount?: number;
+  pendingRafCount?: number;
+  maxConcurrentRaf?: number;
 }
 
 export function isDiagnosableComponentId(id: InspectablePartId): id is DiagnosableComponentId {
   return id === 'R1' || id === 'R2' || id === 'C1' || id === 'C2';
 }
 
+export interface HoverPartInfoOptions {
+  suppressActionHint?: boolean;
+  allowComponentStaging?: boolean;
+}
+
 export function getHoverPartInfo(
   partId: InspectablePartId,
   session: SessionState,
+  options?: HoverPartInfoOptions,
 ): { info: NominalPartInfo; actionHint?: string } {
   const base = NOMINAL_PART_INFO[partId];
+  const suppressActionHint = options?.suppressActionHint ?? false;
+  const allowComponentStaging = options?.allowComponentStaging ?? true;
+
   if (!session.outcome) {
+    let actionHint: string | undefined;
+    if (!suppressActionHint) {
+      if (isDiagnosableComponentId(partId)) {
+        if (allowComponentStaging) {
+          actionHint = `Click to select ${COMPONENT_FAULT_LABEL[partId]} for diagnosis`;
+        }
+      } else if (partId === 'TP_A' || partId === 'TP_OUT') {
+        actionHint = 'Click to move red probe here';
+      }
+    }
     return {
       info: base,
-      actionHint: isDiagnosableComponentId(partId)
-        ? `Click to stage ${COMPONENT_TO_HYPOTHESIS[partId]} for diagnosis`
-        : partId === 'TP_A' || partId === 'TP_OUT'
-          ? 'Click to move red probe here'
-          : undefined,
+      actionHint,
     };
   }
 

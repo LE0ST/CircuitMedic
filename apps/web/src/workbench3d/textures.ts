@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ResolvedTheme } from '../theme/theme';
 
 export interface DmmLcdParams {
   powered: boolean;
@@ -41,16 +42,17 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createCuttingMatTexture(): THREE.CanvasTexture {
+export function createCuttingMatTexture(theme: ResolvedTheme = 'light'): THREE.CanvasTexture {
   const w = 1024;
   const h = 640;
   const [canvas, ctx] = makeCanvas(w, h);
+  const isDark = theme === 'dark';
 
-  ctx.fillStyle = '#cad6d2';
+  ctx.fillStyle = isDark ? '#1b2624' : '#cad6d2';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle matte grain
-  ctx.fillStyle = 'rgba(20, 58, 52, 0.025)';
+  ctx.fillStyle = isDark ? 'rgba(130, 210, 198, 0.025)' : 'rgba(20, 58, 52, 0.025)';
   for (let i = 0; i < 420; i += 1) {
     const x = (i * 97) % w;
     const y = (i * 53) % h;
@@ -58,7 +60,7 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   }
 
   // Minor grid
-  ctx.strokeStyle = 'rgba(24, 62, 56, 0.13)';
+  ctx.strokeStyle = isDark ? 'rgba(84, 178, 164, 0.11)' : 'rgba(24, 62, 56, 0.13)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 32) {
@@ -72,7 +74,7 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   ctx.stroke();
 
   // Major grid
-  ctx.strokeStyle = 'rgba(24, 62, 56, 0.25)';
+  ctx.strokeStyle = isDark ? 'rgba(92, 192, 176, 0.22)' : 'rgba(24, 62, 56, 0.25)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 128) {
@@ -86,11 +88,11 @@ export function createCuttingMatTexture(): THREE.CanvasTexture {
   ctx.stroke();
 
   // Border frame + bottom ruler ticks
-  ctx.strokeStyle = 'rgba(20, 54, 48, 0.42)';
+  ctx.strokeStyle = isDark ? 'rgba(116, 206, 192, 0.36)' : 'rgba(20, 54, 48, 0.42)';
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 18, w - 36, h - 36);
 
-  ctx.fillStyle = 'rgba(20, 54, 48, 0.72)';
+  ctx.fillStyle = isDark ? 'rgba(182, 226, 218, 0.72)' : 'rgba(20, 54, 48, 0.72)';
   ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
   ctx.textAlign = 'center';
   for (let i = 0; i <= 7; i += 1) {
@@ -147,8 +149,7 @@ export function createSilkscreenTexture(): THREE.CanvasTexture {
   drawLabel('R2 · 10k', 0.05, -0.38, 25);
   drawLabel('C1 · 10nF', 0.75, -1.48, 23);
   drawLabel('B', 0.85, -0.26, 24, '#d3e7e1');
-  drawLabel('C2', 0.42, 0.78, 24);
-  drawLabel('10nF', 0.42, 1.0, 19, '#cce3dd');
+  drawLabel('C2 · 10nF', 0.16, 0.86, 21);
   drawLabel('GND', 0.46, 1.48, 22, '#f8e3a2');
   drawLabel('FOLLOWER', 1.5, -0.38, 20);
   drawLabel('TP-OUT', 2.16, 0.62, 23, '#f8e3a2');

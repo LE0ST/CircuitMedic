@@ -1,13 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, type LabApiClient } from './api/client';
+import {
+  FixtureEducationApiClient,
+  HttpEducationApiClient,
+  type EducationApiClient,
+} from './api/educationClient';
 import { FixtureLabApiClient, type PracticeFixtureScenario } from './api/fixtureClient';
 import { HttpLabApiClient } from './api/httpClient';
 import { BenchmarkPanel } from './components/BenchmarkPanel';
-import { DecisionPanel } from './components/DecisionPanel';
-import { HistoryTable } from './components/HistoryTable';
-import { PosteriorPanel } from './components/PosteriorPanel';
+import { BrandMark } from './components/BrandMark';
+import { GuidedPanel } from './components/GuidedPanel';
+import { PracticePanel } from './components/PracticePanel';
 import { SchematicSvg } from './components/SchematicSvg';
+import { SettingsPanel } from './components/SettingsPanel';
+import { ThemeSegmentedControl } from './components/ThemeSegmentedControl';
 import { Workbench3D } from './components/Workbench3D';
+import {
+  createInitialGuidedPresentationState,
+  GUIDED_STAGES,
+  projectSessionPresentation,
+  type CompareAnswerChoice,
+  type GuidedPresentationState,
+  type GuidedStage,
+  type PredictionChoice,
+  type Stage1StepId,
+} from './guided/presentation';
+import {
+  usePreferences,
+  type ResolvedGraphicsQuality,
+} from './preferences/preferences';
 import type {
   CatalogResponse,
   HypothesisId,
@@ -16,27 +37,39 @@ import type {
   SessionMode,
   SessionState,
 } from './types/api';
-import {
-  displayNodeLabel,
-  formatBits,
-  formatFrequencyHz,
-  formatPercent,
-  formatReasonCodeLabel,
-  formatStatusIcon,
-  formatStatusLabel,
-  formatVoltageV,
-  NEGATIVE_ESTIMATE_WARNING,
-} from './utils/format';
+import type {
+  MeasurementOption,
+  MeasurementOptionsStatus,
+  NominalSignaturesResponse,
+  NominalSignaturesStatus,
+} from './types/education';
+import { EducationApiError } from './types/education';
+import { formatFrequencyHz, formatVoltageV } from './utils/format';
 import type { WorkbenchStage } from './workbench3d/sceneTypes';
 
-type ActiveTab = 'guided' | 'practice' | 'benchmark';
+export type AppRoute = 'welcome' | 'guided' | 'practice' | 'benchmark';
 type RenderView = '3d' | 'schematic';
 
 export interface AppProps {
   client?: LabApiClient;
-  initialTab?: ActiveTab;
+  educationClient?: EducationApiClient;
+  initialTab?: 'guided' | 'practice' | 'benchmark';
   initialStage?: WorkbenchStage;
 }
+
+interface SessionOptionsEntry {
+  status: MeasurementOptionsStatus;
+  sessionId: string | null;
+  revision: number | null;
+  options: MeasurementOption[];
+}
+
+const EMPTY_OPTIONS_ENTRY: SessionOptionsEntry = {
+  status: 'idle',
+  sessionId: null,
+  revision: null,
+  options: [],
+};
 
 function createDefaultClient(): LabApiClient {
   if (import.meta.env.VITE_API_MODE === 'api') {
@@ -45,66 +78,331 @@ function createDefaultClient(): LabApiClient {
   return new FixtureLabApiClient();
 }
 
+function createDefaultEducationClient(labClient: LabApiClient): EducationApiClient {
+  if (labClient.mode === 'api') {
+    return new HttpEducationApiClient(import.meta.env.VITE_API_BASE_URL ?? '');
+  }
+  return new FixtureEducationApiClient();
+}
+
+function markCompleted(list: GuidedStage[], stage: GuidedStage): GuidedStage[] {
+  return list.includes(stage) ? list : [...list, stage];
+}
+
 export function App({
   client: injectedClient,
+  educationClient: injectedEducationClient,
   initialTab = 'guided',
-  initialStage = 'active',
+  initialStage = 'welcome',
 }: AppProps) {
   const client = useMemo(() => injectedClient ?? createDefaultClient(), [injectedClient]);
+  const educationClient = useMemo(
+    () => injectedEducationClient ?? createDefaultEducationClient(client),
+    [client, injectedEducationClient],
+  );
   const isFixtureClient = client instanceof FixtureLabApiClient;
 
-  const [stage, setStage] = useState<WorkbenchStage>(
-    initialTab === 'benchmark' ? 'active' : initialStage,
+  const {
+    themePref,
+    theme,
+    graphicsQuality,
+    reduceMotion,
+    disableVisualEffects,
+    setThemePref,
+    setGraphicsQuality,
+    setReduceMotion,
+    setDisableVisualEffects,
+    resetPreferences,
+  } = usePreferences();
+
+  const [resolvedQuality, setResolvedQuality] = useState<ResolvedGraphicsQuality | null>(null);
+
+  const [route, setRoute] = useState<AppRoute>(() => {
+    if (initialTab === 'benchmark') return 'benchmark';
+    if (initialStage === 'welcome') return 'welcome';
+    return initialTab;
+  });
+  const [showExitingWelcome, setShowExitingWelcome] = useState(false);
+  const [labEntering, setLabEntering] = useState(false);
+  const [stageDirection, setStageDirection] = useState<'forward' | 'backward'>('forward');
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1366,
   );
-  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
+  const [transitionDurationMs, setTransitionDurationMs] = useState<number>(550);
+  const isDesktopViewport = viewportWidth > 1040;
   const [renderView, setRenderView] = useState<RenderView>('3d');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [practiceScenario, setPracticeScenario] = useState<PracticeFixtureScenario>('standard');
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
-  const [sessionsByMode, setSessionsByMode] = useState<Partial<Record<SessionMode, SessionState>>>({});
+  const [nominalSignatures, setNominalSignatures] = useState<NominalSignaturesResponse | null>(
+    null,
+  );
+  const [nominalStatus, setNominalStatus] = useState<NominalSignaturesStatus>('idle');
+
+  const [sessionsByMode, setSessionsByMode] = useState<Partial<Record<SessionMode, SessionState>>>(
+    {},
+  );
+  const [optionsByMode, setOptionsByMode] = useState<Record<SessionMode, SessionOptionsEntry>>({
+    guided: EMPTY_OPTIONS_ENTRY,
+    practice: EMPTY_OPTIONS_ENTRY,
+  });
+  const [guidedState, setGuidedState] = useState<GuidedPresentationState>(() =>
+    createInitialGuidedPresentationState(),
+  );
+
   const [selectedNode, setSelectedNode] = useState<NodeId>('VOUT');
   const [selectedFrequencyHz, setSelectedFrequencyHz] = useState<number>(1591.549431);
   const [selectedHypothesis, setSelectedHypothesis] = useState<HypothesisId | null>(null);
   const [stagedBoardHypothesis, setStagedBoardHypothesis] = useState<HypothesisId | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+  const [sessionExpiredMode, setSessionExpiredMode] = useState<SessionMode | null>(null);
 
   const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+  const requestSeqRef = useRef<Record<SessionMode, number>>({ guided: 0, practice: 0 });
+  const optionsSeqRef = useRef<Record<SessionMode, number>>({ guided: 0, practice: 0 });
+  const sessionsRef = useRef<Partial<Record<SessionMode, SessionState>>>({});
+  sessionsRef.current = sessionsByMode;
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const panelHostRef = useRef<HTMLElement | null>(null);
+  const welcomeTimerRef = useRef<number | null>(null);
+  const labEnterTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (welcomeTimerRef.current !== null) {
+        window.clearTimeout(welcomeTimerRef.current);
+      }
+      if (labEnterTimerRef.current !== null) {
+        window.clearTimeout(labEnterTimerRef.current);
+      }
     };
   }, []);
 
-  const currentMode: SessionMode = activeTab === 'practice' ? 'practice' : 'guided';
-  const activeSession = activeTab === 'benchmark' ? null : (sessionsByMode[currentMode] ?? null);
+  // Track viewport width deterministically so panel width and 3D rightInsetPx always agree on t=0.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleWinResize = () => {
+      setViewportWidth(window.innerWidth);
+    };
+    window.addEventListener('resize', handleWinResize);
+    return () => window.removeEventListener('resize', handleWinResize);
+  }, []);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        mobileMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
+
+  const currentMode: SessionMode = route === 'practice' ? 'practice' : 'guided';
+  const connectionModeLabel =
+    client.mode === 'api'
+      ? 'Server API connected'
+      : 'Development fixtures (local offline simulation)';
+
+  const comparePanelWidth = Math.round(Math.min(580, Math.max(470, viewportWidth * 0.44)));
+  const targetPanelWidthPx = !isDesktopViewport
+    ? 0
+    : route === 'practice'
+      ? 440
+      : route === 'guided'
+        ? guidedState.stage === 6
+          ? comparePanelWidth
+          : 430
+        : 0;
+  const rightInsetPx = targetPanelWidthPx;
+  const activeSession = route === 'benchmark' ? null : (sessionsByMode[currentMode] ?? null);
+  const workbenchStage: WorkbenchStage = route === 'welcome' ? 'welcome' : 'active';
+
+  // Fetch Education API nominal signatures independently (never blocks main lab, never falls back).
+  useEffect(() => {
+    let cancelled = false;
+    setNominalStatus('loading');
+    educationClient
+      .getNominalSignatures()
+      .then((data) => {
+        if (cancelled) return;
+        setNominalSignatures(data);
+        setNominalStatus('ready');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setNominalSignatures(null);
+        setNominalStatus('unavailable');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [educationClient]);
+
+  const clearMeasurementOptions = useCallback((mode: SessionMode, status: MeasurementOptionsStatus = 'idle') => {
+    optionsSeqRef.current[mode] += 1;
+    setOptionsByMode((prev) => ({
+      ...prev,
+      [mode]: { status, sessionId: null, revision: null, options: [] },
+    }));
+  }, []);
+
+  const fetchMeasurementOptions = useCallback(
+    async (session: SessionState, allowConflictRetry = true) => {
+      const mode = session.mode;
+      const isTerminal =
+        session.outcome !== null ||
+        session.status === 'diagnosed' ||
+        session.status === 'abstained';
+
+      if (isTerminal) {
+        clearMeasurementOptions(mode, 'ready');
+        return;
+      }
+
+      const seq = ++optionsSeqRef.current[mode];
+      const requestedSessionId = session.session_id;
+      const requestedRevision = session.revision;
+
+      setOptionsByMode((prev) => ({
+        ...prev,
+        [mode]: {
+          status: 'loading',
+          sessionId: requestedSessionId,
+          revision: requestedRevision,
+          options: [],
+        },
+      }));
+
+      try {
+        const resp = await educationClient.getMeasurementOptions(
+          requestedSessionId,
+          requestedRevision,
+        );
+        if (!mountedRef.current || optionsSeqRef.current[mode] !== seq) return;
+
+        // Verify exact session_id and revision match against both request and live session.
+        const live = sessionsRef.current[mode];
+        if (
+          resp.session_id !== requestedSessionId ||
+          resp.revision !== requestedRevision ||
+          !live ||
+          live.session_id !== resp.session_id ||
+          live.revision !== resp.revision ||
+          live.outcome !== null
+        ) {
+          return;
+        }
+
+        setOptionsByMode((prev) => ({
+          ...prev,
+          [mode]: {
+            status: 'ready',
+            sessionId: resp.session_id,
+            revision: resp.revision,
+            options: resp.measurement_options,
+          },
+        }));
+      } catch (err) {
+        if (!mountedRef.current || optionsSeqRef.current[mode] !== seq) return;
+
+        if (err instanceof EducationApiError && err.status === 409) {
+          setNoticeBanner(
+            'Session state changed while loading measurement utilities (409). Refetched the latest revision from the server.',
+          );
+          try {
+            const refreshed = await client.getSession(requestedSessionId);
+            if (!mountedRef.current) return;
+            setSessionsByMode((prev) => ({ ...prev, [mode]: refreshed }));
+            if (
+              allowConflictRetry &&
+              refreshed.outcome === null &&
+              refreshed.status !== 'diagnosed' &&
+              refreshed.status !== 'abstained'
+            ) {
+              await fetchMeasurementOptions(refreshed, false);
+            } else {
+              clearMeasurementOptions(mode, 'ready');
+            }
+          } catch (refreshErr) {
+            if (!mountedRef.current) return;
+            if (
+              refreshErr instanceof ApiError &&
+              refreshErr.status === 404 &&
+              refreshErr.code === 'SESSION_NOT_FOUND'
+            ) {
+              setSessionExpiredMode(mode);
+              setNoticeBanner(
+                'This lab session is no longer available on the server. Start a new session to continue.',
+              );
+            }
+            clearMeasurementOptions(mode, 'unavailable');
+          }
+          return;
+        }
+
+        if (err instanceof EducationApiError && err.status === 404) {
+          clearMeasurementOptions(mode, 'unavailable');
+          setSessionExpiredMode(mode);
+          setNoticeBanner(
+            'This lab session is no longer available on the server (404). Start a new session to continue.',
+          );
+          return;
+        }
+
+        // Network error / 5xx / invalid schema: keep lab usable, show honest unavailability.
+        clearMeasurementOptions(mode, 'unavailable');
+      }
+    },
+    [clearMeasurementOptions, client, educationClient],
+  );
 
   const startSession = useCallback(
-    async (mode: SessionMode) => {
+    async (mode: SessionMode, options?: { resetGuided?: boolean }) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const seq = ++requestSeqRef.current[mode];
+
       setErrorBanner(null);
       setNoticeBanner(null);
+      setSessionExpiredMode(null);
       setStagedBoardHypothesis(null);
+      clearMeasurementOptions(mode, 'idle');
       setIsSubmitting(true);
       try {
         const created = await client.createSession({ mode });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeqRef.current[mode] !== seq) return;
         setSessionsByMode((prev) => ({ ...prev, [mode]: created }));
         setSelectedNode('VOUT');
         setSelectedFrequencyHz(catalog?.natural_frequency_hz ?? 1591.549431);
         setSelectedHypothesis(null);
+        if (mode === 'guided' && options?.resetGuided !== false) {
+          setGuidedState(createInitialGuidedPresentationState());
+        }
       } catch (err) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeqRef.current[mode] !== seq) return;
         setErrorBanner(err instanceof Error ? err.message : 'Unable to start a new session.');
       } finally {
+        inFlightRef.current = false;
         if (mountedRef.current) setIsSubmitting(false);
       }
     },
-    [catalog?.natural_frequency_hz, client],
+    [catalog?.natural_frequency_hz, clearMeasurementOptions, client],
   );
 
+  // Initial bootstrap: load catalog + initial session for active mode.
   useEffect(() => {
     let cancelled = false;
     async function bootstrap() {
@@ -113,8 +411,9 @@ export function App({
       try {
         const loadedCatalog = await client.getCatalog();
         const initialMode: SessionMode = initialTab === 'practice' ? 'practice' : 'guided';
+        const seq = ++requestSeqRef.current[initialMode];
         const created = await client.createSession({ mode: initialMode });
-        if (cancelled) return;
+        if (cancelled || requestSeqRef.current[initialMode] !== seq) return;
         setCatalog(loadedCatalog);
         setSelectedFrequencyHz(loadedCatalog.natural_frequency_hz);
         setSessionsByMode({ [initialMode]: created });
@@ -133,31 +432,51 @@ export function App({
     };
   }, [client, initialTab]);
 
+  // Lazily create session when switching to a mode without one yet.
   useEffect(() => {
-    if (loading || activeTab === 'benchmark' || !catalog) return;
-    if (!sessionsByMode[currentMode]) {
-      void startSession(currentMode);
+    if (loading || route === 'benchmark' || route === 'welcome' || !catalog) return;
+    if (!sessionsByMode[currentMode] && !inFlightRef.current) {
+      void startSession(currentMode, { resetGuided: currentMode === 'guided' });
     }
-  }, [activeTab, catalog, currentMode, loading, sessionsByMode, startSession]);
+  }, [catalog, currentMode, loading, route, sessionsByMode, startSession]);
 
   const handleApiMutationError = useCallback(
-    async (err: unknown, sessionId: string, mode: SessionMode) => {
+    async (err: unknown, sessionId: string, mode: SessionMode, seq: number) => {
+      if (err instanceof ApiError && err.status === 404 && err.code === 'SESSION_NOT_FOUND') {
+        setSessionExpiredMode(mode);
+        setNoticeBanner(
+          'This lab session is no longer available on the server (e.g., after a reload). Start a new session to continue.',
+        );
+        return;
+      }
+
       if (err instanceof ApiError && err.status === 409 && err.code === 'REVISION_CONFLICT') {
         setNoticeBanner(
           'Session state was out of sync (409 REVISION_CONFLICT). Refetched the latest revision from the server.',
         );
         try {
           const refreshed = await client.getSession(sessionId);
-          if (mountedRef.current) {
+          if (mountedRef.current && requestSeqRef.current[mode] === seq) {
             setSessionsByMode((prev) => ({ ...prev, [mode]: refreshed }));
           }
         } catch (refreshErr) {
-          if (mountedRef.current) {
-            setErrorBanner(
-              refreshErr instanceof Error
-                ? `Conflict recovery failed: ${refreshErr.message}`
-                : 'Conflict recovery failed.',
-            );
+          if (mountedRef.current && requestSeqRef.current[mode] === seq) {
+            if (
+              refreshErr instanceof ApiError &&
+              refreshErr.status === 404 &&
+              refreshErr.code === 'SESSION_NOT_FOUND'
+            ) {
+              setSessionExpiredMode(mode);
+              setNoticeBanner(
+                'This lab session expired on the server. Start a new session to continue.',
+              );
+            } else {
+              setErrorBanner(
+                refreshErr instanceof Error
+                  ? `Conflict recovery failed: ${refreshErr.message}`
+                  : 'Conflict recovery failed.',
+              );
+            }
           }
         }
         return;
@@ -176,32 +495,62 @@ export function App({
 
   const handleMeasure = useCallback(
     async (measurementId: MeasurementId) => {
-      if (!activeSession || isSubmitting) return;
+      if (!activeSession || inFlightRef.current) return;
+      inFlightRef.current = true;
+      const mode = activeSession.mode;
+      const sessionId = activeSession.session_id;
+      const expectedRevision = activeSession.revision;
+      const seq = ++requestSeqRef.current[mode];
+
       const def = catalog?.measurements.find((m) => m.id === measurementId);
       if (def) {
         setSelectedNode(def.node);
         setSelectedFrequencyHz(def.frequency_hz);
       }
+
       setErrorBanner(null);
       setNoticeBanner(null);
       setStagedBoardHypothesis(null);
       setIsSubmitting(true);
       try {
-        const updated = await client.takeMeasurement(activeSession.session_id, {
+        const updated = await client.takeMeasurement(sessionId, {
           measurement_id: measurementId,
-          expected_revision: activeSession.revision,
+          expected_revision: expectedRevision,
         });
-        if (!mountedRef.current) return;
-        setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
+        if (!mountedRef.current || requestSeqRef.current[mode] !== seq) return;
+        setSessionsByMode((prev) => ({ ...prev, [mode]: updated }));
+
+        // Advance Guided flow cleanly when a measurement lands.
+        if (mode === 'guided' && def) {
+          if (guidedState.stage === 5 && def.node === 'A') {
+            setStageDirection('forward');
+          }
+          setGuidedState((prev) => {
+            if (prev.stage === 3 && def.node === 'VOUT') {
+              return { ...prev, completedStages: markCompleted(prev.completedStages, 3) };
+            }
+            if (prev.stage === 5 && def.node === 'A') {
+              return {
+                ...prev,
+                stage: 6,
+                compareAnswer: null,
+                visibleHintCount: 0,
+                completedStages: markCompleted(prev.completedStages, 5),
+              };
+            }
+            return prev;
+          });
+        }
       } catch (err) {
-        if (mountedRef.current) {
-          await handleApiMutationError(err, activeSession.session_id, activeSession.mode);
+        if (mountedRef.current && requestSeqRef.current[mode] === seq) {
+          await handleApiMutationError(err, sessionId, mode, seq);
         }
       } finally {
+        inFlightRef.current = false;
         if (mountedRef.current) setIsSubmitting(false);
       }
     },
-    [activeSession, catalog?.measurements, handleApiMutationError, isSubmitting],
+    [activeSession, catalog?.measurements, client, handleApiMutationError],
   );
 
   const handleQuickMeasure = useCallback(() => {
@@ -219,62 +568,169 @@ export function App({
 
   const handleDiagnose = useCallback(
     async (overrideHypothesis?: HypothesisId) => {
-      if (!activeSession || isSubmitting) return;
+      if (!activeSession || inFlightRef.current) return;
       const targetHypothesis = overrideHypothesis ?? selectedHypothesis;
       if (!targetHypothesis) return;
+      inFlightRef.current = true;
+      const mode = activeSession.mode;
+      const sessionId = activeSession.session_id;
+      const expectedRevision = activeSession.revision;
+      const seq = ++requestSeqRef.current[mode];
+
       setErrorBanner(null);
       setNoticeBanner(null);
       setIsSubmitting(true);
       try {
-        const updated = await client.submitDecision(activeSession.session_id, {
+        const updated = await client.submitDecision(sessionId, {
           action: 'diagnose',
           hypothesis_id: targetHypothesis,
-          expected_revision: activeSession.revision,
+          expected_revision: expectedRevision,
         });
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeqRef.current[mode] !== seq) return;
         setStagedBoardHypothesis(null);
-        setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
+        setSessionsByMode((prev) => ({ ...prev, [mode]: updated }));
+        if (mode === 'guided') {
+          setStageDirection('forward');
+          setGuidedState((prev) => ({
+            ...prev,
+            stage: 8,
+            confirmingEarly: false,
+            confirmingSubmit: false,
+            visibleHintCount: 0,
+            completedStages: markCompleted(prev.completedStages, 7),
+          }));
+        }
       } catch (err) {
-        if (mountedRef.current) {
-          await handleApiMutationError(err, activeSession.session_id, activeSession.mode);
+        if (mountedRef.current && requestSeqRef.current[mode] === seq) {
+          await handleApiMutationError(err, sessionId, mode, seq);
         }
       } finally {
+        inFlightRef.current = false;
         if (mountedRef.current) setIsSubmitting(false);
       }
     },
-    [activeSession, handleApiMutationError, isSubmitting, selectedHypothesis],
+    [activeSession, client, handleApiMutationError, selectedHypothesis],
   );
 
   const handleAbstain = useCallback(async () => {
-    if (!activeSession || isSubmitting) return;
+    if (!activeSession || inFlightRef.current) return;
+    inFlightRef.current = true;
+    const mode = activeSession.mode;
+    const sessionId = activeSession.session_id;
+    const expectedRevision = activeSession.revision;
+    const seq = ++requestSeqRef.current[mode];
+
     setErrorBanner(null);
     setNoticeBanner(null);
     setIsSubmitting(true);
     try {
-      const updated = await client.submitDecision(activeSession.session_id, {
+      const updated = await client.submitDecision(sessionId, {
         action: 'abstain',
         hypothesis_id: null,
-        expected_revision: activeSession.revision,
+        expected_revision: expectedRevision,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || requestSeqRef.current[mode] !== seq) return;
       setStagedBoardHypothesis(null);
-      setSessionsByMode((prev) => ({ ...prev, [activeSession.mode]: updated }));
+      setSessionsByMode((prev) => ({ ...prev, [mode]: updated }));
+      if (mode === 'guided') {
+        setStageDirection('forward');
+        setGuidedState((prev) => ({
+          ...prev,
+          stage: 8,
+          confirmingEarly: false,
+          confirmingSubmit: false,
+          visibleHintCount: 0,
+          completedStages: markCompleted(prev.completedStages, 7),
+        }));
+      }
     } catch (err) {
-      if (mountedRef.current) {
-        await handleApiMutationError(err, activeSession.session_id, activeSession.mode);
+      if (mountedRef.current && requestSeqRef.current[mode] === seq) {
+        await handleApiMutationError(err, sessionId, mode, seq);
       }
     } finally {
+      inFlightRef.current = false;
       if (mountedRef.current) setIsSubmitting(false);
     }
-  }, [activeSession, handleApiMutationError, isSubmitting]);
+  }, [activeSession, client, handleApiMutationError]);
+
+  const projection = useMemo(() => {
+    if (!activeSession || !catalog) return null;
+    return projectSessionPresentation({
+      session: activeSession,
+      catalog,
+      guided: guidedState,
+    });
+  }, [activeSession, catalog, guidedState]);
+
+  // Fetch measurement-options on-demand for Free Practice, and ONLY after voluntary hint in Guided Stage 5.
+  useEffect(() => {
+    if (loading || !activeSession || !projection) return;
+    const isTerminal =
+      activeSession.outcome !== null ||
+      activeSession.status === 'diagnosed' ||
+      activeSession.status === 'abstained';
+
+    if (route === 'practice') {
+      if (isTerminal) {
+        clearMeasurementOptions('practice', 'ready');
+      } else {
+        void fetchMeasurementOptions(activeSession);
+      }
+      return;
+    }
+
+    if (route === 'guided') {
+      const shouldFetchGuided =
+        guidedState.stage === 5 &&
+        !projection.suppressDominantSignals &&
+        guidedState.showAssistantSuggestion &&
+        !isTerminal;
+      if (shouldFetchGuided) {
+        void fetchMeasurementOptions(activeSession);
+      } else {
+        clearMeasurementOptions('guided', 'idle');
+      }
+    }
+  }, [
+    activeSession?.session_id,
+    activeSession?.revision,
+    activeSession?.status,
+    activeSession?.outcome,
+    clearMeasurementOptions,
+    fetchMeasurementOptions,
+    guidedState.showAssistantSuggestion,
+    guidedState.stage,
+    loading,
+    projection?.suppressDominantSignals,
+    route,
+  ]);
+
+  const activeOptionsEntry = optionsByMode[currentMode];
+  const activeMeasurementOptions =
+    activeSession &&
+    activeSession.outcome === null &&
+    activeOptionsEntry.sessionId === activeSession.session_id &&
+    activeOptionsEntry.revision === activeSession.revision
+      ? activeOptionsEntry.options
+      : [];
+  const activeMeasurementOptionsStatus: MeasurementOptionsStatus =
+    activeSession && activeSession.outcome === null
+      ? activeOptionsEntry.sessionId === activeSession.session_id &&
+        activeOptionsEntry.revision === activeSession.revision
+        ? activeOptionsEntry.status
+        : activeOptionsEntry.status === 'unavailable'
+          ? 'unavailable'
+          : 'idle'
+      : 'idle';
 
   const handleStageComponentHypothesis = useCallback(
     (hypId: HypothesisId) => {
       if (!activeSession || activeSession.outcome || isSubmitting) return;
+      if (projection && !projection.allowComponentStaging) return;
       setSelectedHypothesis(hypId);
       setStagedBoardHypothesis(hypId);
     },
-    [activeSession, isSubmitting],
+    [activeSession, isSubmitting, projection],
   );
 
   const handleScenarioChange = (scenario: PracticeFixtureScenario) => {
@@ -285,21 +741,108 @@ export function App({
     }
   };
 
-  const handleSwitchTab = (tab: ActiveTab) => {
-    setActiveTab(tab);
-    setStagedBoardHypothesis(null);
+  const cancelWelcomeTimers = () => {
+    if (welcomeTimerRef.current !== null) {
+      window.clearTimeout(welcomeTimerRef.current);
+      welcomeTimerRef.current = null;
+    }
+    if (labEnterTimerRef.current !== null) {
+      window.clearTimeout(labEnterTimerRef.current);
+      labEnterTimerRef.current = null;
+    }
   };
 
-  const handleStartFromWelcome = (mode: SessionMode) => {
-    setActiveTab(mode);
+  const triggerLabEntrance = () => {
+    if (reduceMotion) {
+      setLabEntering(false);
+      setShowExitingWelcome(false);
+      return;
+    }
+    setShowExitingWelcome(true);
+    setLabEntering(true);
+    welcomeTimerRef.current = window.setTimeout(() => {
+      welcomeTimerRef.current = null;
+      if (mountedRef.current) setShowExitingWelcome(false);
+    }, 260);
+    labEnterTimerRef.current = window.setTimeout(() => {
+      labEnterTimerRef.current = null;
+      if (mountedRef.current) setLabEntering(false);
+    }, 620);
+  };
+
+  const transitionFromWelcome = (target: 'guided' | 'practice') => {
+    cancelWelcomeTimers();
     setStagedBoardHypothesis(null);
-    setStage('active');
+    setSelectedHypothesis(null);
+    setTransitionDurationMs(550);
+
+    // Single t=0 trigger: camera, rightInsetPx, exiting welcome copy, rail, and panel share one timeline.
+    setRoute(target);
+    triggerLabEntrance();
+    if (target === 'guided') {
+      setStageDirection('forward');
+      const existing = sessionsRef.current.guided;
+      if (existing && existing.outcome) {
+        void startSession('guided', { resetGuided: true });
+      } else {
+        setGuidedState(createInitialGuidedPresentationState());
+      }
+    }
+  };
+
+  const navigateTo = (target: AppRoute) => {
+    cancelWelcomeTimers();
+    setShowExitingWelcome(false);
+    setLabEntering(false);
+    setMobileMenuOpen(false);
+    setStagedBoardHypothesis(null);
+
+    if (route === 'welcome' && (target === 'guided' || target === 'practice')) {
+      transitionFromWelcome(target);
+      return;
+    }
+
+    setTransitionDurationMs(420);
+    setRoute(target);
+    if (target === 'guided') {
+      setStageDirection('forward');
+      const existing = sessionsByMode.guided;
+      if (existing && existing.outcome) {
+        void startSession('guided', { resetGuided: true });
+      }
+    }
+  };
+
+  const handleStartGuidedFromWelcome = () => {
+    transitionFromWelcome('guided');
+  };
+
+  const handleSetGuidedStage = (nextStage: GuidedStage) => {
+    setTransitionDurationMs(420);
+    setStageDirection(nextStage < guidedState.stage ? 'backward' : 'forward');
+    setGuidedState((prev) => {
+      const nextCompleted =
+        nextStage > prev.stage ? markCompleted(prev.completedStages, prev.stage) : prev.completedStages;
+      return {
+        ...prev,
+        stage: nextStage,
+        completedStages: nextCompleted,
+        visibleHintCount: 0,
+        confirmingEarly: false,
+        confirmingSubmit: false,
+      };
+    });
+    if (nextStage === 7 && !activeSession?.outcome) {
+      // Never pre-select a diagnosis when entering Stage 7.
+      setSelectedHypothesis(null);
+      setStagedBoardHypothesis(null);
+    }
   };
 
   const handleSelectProbeNode = useCallback(
     (node: NodeId) => {
       setSelectedNode(node);
-      if (catalog && activeSession) {
+      if (catalog && activeSession && !projection?.suppressDominantSignals) {
         const rec = activeSession.recommendation
           ? catalog.measurements.find((m) => m.id === activeSession.recommendation!.measurement_id)
           : undefined;
@@ -308,498 +851,623 @@ export function App({
         }
       }
     },
-    [activeSession, catalog],
+    [activeSession, catalog, projection?.suppressDominantSignals],
   );
 
-  const latestNodeReading = activeSession
+  const lastReadingForHud = activeSession
     ? [...activeSession.history].reverse().find((h) => h.node === selectedNode) ??
       activeSession.history[activeSession.history.length - 1] ??
       null
     : null;
-  const hasNegativeReading = Boolean(activeSession?.history.some((h) => h.value_v < 0));
-  const recommended = activeSession?.recommendation ?? null;
-  const recommendedDef =
-    recommended && catalog
-      ? catalog.measurements.find((m) => m.id === recommended.measurement_id)
-      : undefined;
+
   const isFinished =
     activeSession?.status === 'diagnosed' || activeSession?.status === 'abstained';
+  const showHud = (route === 'guided' || route === 'practice') && Boolean(activeSession);
+  const showViewToggle = route === 'guided' || route === 'practice';
 
-  const freqColumns = useMemo(() => {
-    if (!catalog) return [];
-    const unique = Array.from(new Set(catalog.measurements.map((m) => m.frequency_hz)));
-    return unique.sort((a, b) => a - b);
-  }, [catalog]);
+  const ambiguousPartsForSchematic = useMemo(() => {
+    if (!activeSession || activeSession.outcome || !projection?.ambiguousPartsVisible) return [];
+    const set = new Set<'R1' | 'R2' | 'C1' | 'C2'>();
+    for (const group of activeSession.ambiguity_groups) {
+      for (const id of group) {
+        if (id === 'H1') set.add('R1');
+        if (id === 'H2') set.add('R2');
+        if (id === 'H3') set.add('C1');
+        if (id === 'H4') set.add('C2');
+      }
+    }
+    return Array.from(set);
+  }, [activeSession, projection?.ambiguousPartsVisible]);
 
-  const tieSummaryText = useMemo(() => {
-    if (!activeSession || activeSession.ambiguity_groups.length === 0) return null;
-    return activeSession.ambiguity_groups
-      .map((group) =>
-        group
-          .map((id) => `${id} ${formatPercent(activeSession.posterior[id])}`)
-          .join(' ⇄ '),
-      )
-      .join(' · ');
-  }, [activeSession]);
+  const stageProgressPct = ((guidedState.stage - 1) / (GUIDED_STAGES.length - 1)) * 100;
 
   return (
-    <div className={`workbench-app ${stage === 'welcome' ? 'is-welcome' : 'is-active'}`}>
-      <header className="wb-topbar">
-        <div className="wb-brand">
-          <span className="wb-brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M2 12h4l2.5-6 4 12 2.5-6h7"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span className="wb-brand-name">CircuitMedic</span>
-          <span className="wb-brand-sub">Sallen-Key 3D Bench</span>
+    <div className="app-shell" data-route={route}>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => navigateTo('welcome')}
+            aria-label="CircuitMedic Home"
+          >
+            <BrandMark size={24} />
+            <span className="brand-name">CircuitMedic</span>
+          </button>
+
+          <nav className="main-nav" aria-label="Primary navigation">
+            <button
+              type="button"
+              className={`nav-link ${route === 'guided' ? 'is-active' : ''}`}
+              aria-current={route === 'guided' ? 'page' : undefined}
+              onClick={() => navigateTo('guided')}
+            >
+              Guided Lesson
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'practice' ? 'is-active' : ''}`}
+              aria-current={route === 'practice' ? 'page' : undefined}
+              onClick={() => navigateTo('practice')}
+            >
+              Free Practice
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${route === 'benchmark' ? 'is-active' : ''}`}
+              aria-current={route === 'benchmark' ? 'page' : undefined}
+              onClick={() => navigateTo('benchmark')}
+            >
+              Benchmark
+            </button>
+          </nav>
         </div>
 
-        <nav className="wb-nav" aria-label="Lab mode navigation">
-          <button
-            type="button"
-            className={`wb-nav-btn ${activeTab === 'guided' ? 'is-active' : ''}`}
-            aria-current={activeTab === 'guided' ? 'page' : undefined}
-            onClick={() => handleSwitchTab('guided')}
-          >
-            Guided Challenge
-          </button>
-          <button
-            type="button"
-            className={`wb-nav-btn ${activeTab === 'practice' ? 'is-active' : ''}`}
-            aria-current={activeTab === 'practice' ? 'page' : undefined}
-            onClick={() => handleSwitchTab('practice')}
-          >
-            Free Practice
-          </button>
-          <button
-            type="button"
-            className={`wb-nav-btn ${activeTab === 'benchmark' ? 'is-active' : ''}`}
-            aria-current={activeTab === 'benchmark' ? 'page' : undefined}
-            onClick={() => handleSwitchTab('benchmark')}
-          >
-            Benchmark
-          </button>
-        </nav>
-
-        <div className="wb-top-actions">
-          {activeSession && activeTab !== 'benchmark' && (
-            <div className="token-strip" data-testid="budget-display" aria-label="Measurement credit budget">
-              <span className="token-coins" aria-hidden="true">
-                {Array.from({ length: activeSession.budget_initial }, (_, idx) => (
-                  <span
-                    key={idx}
-                    className={`coin ${idx < activeSession.budget_remaining ? 'is-filled' : 'is-spent'}`}
-                  />
-                ))}
-              </span>
-              <span className="mono token-text">
-                {activeSession.budget_remaining} / {activeSession.budget_initial} credits
-              </span>
+        <div className="topbar-right">
+          {showViewToggle && (
+            <div className="view-toggle" role="group" aria-label="Workbench view mode">
+              <button
+                type="button"
+                className="seg-btn"
+                data-view-mode="3d"
+                aria-pressed={renderView === '3d'}
+                onClick={() => setRenderView('3d')}
+                data-testid="view-3d-btn"
+              >
+                3D Bench
+              </button>
+              <button
+                type="button"
+                className="seg-btn"
+                data-view-mode="schematic"
+                aria-pressed={renderView === 'schematic'}
+                onClick={() => setRenderView('schematic')}
+                data-testid="view-schematic-btn"
+              >
+                Schematic
+              </button>
             </div>
           )}
 
-          {activeTab !== 'benchmark' && stage === 'active' && (
-            <>
-              <div className="view-toggle" role="group" aria-label="Circuit view mode">
-                <button
-                  type="button"
-                  className={`vt-btn ${renderView === '3d' ? 'is-active' : ''}`}
-                  aria-pressed={renderView === '3d'}
-                  onClick={() => setRenderView('3d')}
-                  data-testid="view-3d-btn"
-                >
-                  3D Bench
-                </button>
-                <button
-                  type="button"
-                  className={`vt-btn ${renderView === 'schematic' ? 'is-active' : ''}`}
-                  aria-pressed={renderView === 'schematic'}
-                  onClick={() => setRenderView('schematic')}
-                  data-testid="view-schematic-btn"
-                >
-                  Schematic View
-                </button>
-              </div>
+          <ThemeSegmentedControl
+            value={themePref}
+            onChange={setThemePref}
+            compact
+            showLabels={false}
+          />
 
-              {renderView === '3d' && (
-                <button
-                  type="button"
-                  className="wb-ctrl-btn"
-                  onClick={() => setResetSignal((n) => n + 1)}
-                  data-testid="reset-view-btn"
-                >
-                  Reset View
-                </button>
-              )}
+          <SettingsPanel
+            themePref={themePref}
+            graphicsQuality={graphicsQuality}
+            resolvedQuality={resolvedQuality}
+            reduceMotion={reduceMotion}
+            disableVisualEffects={disableVisualEffects}
+            onSetThemePref={setThemePref}
+            onSetGraphicsQuality={setGraphicsQuality}
+            onSetReduceMotion={setReduceMotion}
+            onSetDisableVisualEffects={setDisableVisualEffects}
+            onResetPreferences={resetPreferences}
+          />
 
-              <button
-                type="button"
-                className="wb-ctrl-btn"
-                onClick={() => void startSession(currentMode)}
-                disabled={isSubmitting || loading}
-                data-testid="new-session-btn"
-              >
-                New Session
-              </button>
-            </>
+          {showViewToggle && (
+            <button
+              type="button"
+              className="topbar-ctrl-btn"
+              onClick={() => void startSession(currentMode, { resetGuided: currentMode === 'guided' })}
+              disabled={isSubmitting || loading}
+              data-testid="new-session-btn"
+            >
+              New Session
+            </button>
           )}
+        </div>
 
-          {client.mode === 'fixture' ? (
-            <span className="wb-mode-pill is-fixture" title="Pre-scripted OpenAPI v1.0 dev fixtures">
-              Dev Fixtures
-            </span>
-          ) : (
-            <span className="wb-mode-pill is-live">Live API</span>
-          )}
+        <div className="mobile-actions">
+          <SettingsPanel
+            themePref={themePref}
+            graphicsQuality={graphicsQuality}
+            resolvedQuality={resolvedQuality}
+            reduceMotion={reduceMotion}
+            disableVisualEffects={disableVisualEffects}
+            onSetThemePref={setThemePref}
+            onSetGraphicsQuality={setGraphicsQuality}
+            onSetReduceMotion={setReduceMotion}
+            onSetDisableVisualEffects={setDisableVisualEffects}
+            onResetPreferences={resetPreferences}
+          />
+          <button
+            ref={mobileMenuBtnRef}
+            type="button"
+            className="mobile-menu-trigger"
+            id="mobile-menu-trigger"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M3 5.5H17M3 10H17M3 14.5H17"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
-      {activeTab === 'benchmark' && (
-        <main className="wb-benchmark-shell">
-          <BenchmarkPanel client={client} />
-        </main>
+      {mobileMenuOpen && (
+        <>
+          <div
+            className="mobile-drawer-backdrop"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <nav
+            className="mobile-nav-drawer"
+            id="mobile-nav-drawer"
+            aria-label="Mobile navigation"
+          >
+            <div className="mobile-drawer-inner">
+              <div className="mobile-drawer-head">
+                <span className="mobile-drawer-title">Menu</span>
+                <button
+                  type="button"
+                  className="mobile-drawer-close"
+                  aria-label="Close navigation menu"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    mobileMenuBtnRef.current?.focus();
+                  }}
+                >
+                  &times;
+                </button>
+              </div>
+
+              <div className="mobile-drawer-links">
+                <button
+                  type="button"
+                  className={`mobile-nav-link ${route === 'guided' ? 'is-active' : ''}`}
+                  onClick={() => navigateTo('guided')}
+                >
+                  Guided Lesson
+                </button>
+                <button
+                  type="button"
+                  className={`mobile-nav-link ${route === 'practice' ? 'is-active' : ''}`}
+                  onClick={() => navigateTo('practice')}
+                >
+                  Free Practice
+                </button>
+                <button
+                  type="button"
+                  className={`mobile-nav-link ${route === 'benchmark' ? 'is-active' : ''}`}
+                  onClick={() => navigateTo('benchmark')}
+                >
+                  Benchmark
+                </button>
+              </div>
+
+              {showViewToggle && (
+                <div className="mobile-drawer-section">
+                  <span className="mobile-drawer-label">Workbench view</span>
+                  <div className="view-toggle mobile-seg-full" role="group" aria-label="Mobile view mode">
+                    <button
+                      type="button"
+                      className="seg-btn"
+                      aria-pressed={renderView === '3d'}
+                      onClick={() => {
+                        setRenderView('3d');
+                        setMobileMenuOpen(false);
+                      }}
+                    >
+                      3D Bench
+                    </button>
+                    <button
+                      type="button"
+                      className="seg-btn"
+                      aria-pressed={renderView === 'schematic'}
+                      onClick={() => {
+                        setRenderView('schematic');
+                        setMobileMenuOpen(false);
+                      }}
+                    >
+                      Schematic
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="mobile-drawer-section">
+                <span className="mobile-drawer-label">Color theme</span>
+                <ThemeSegmentedControl
+                  value={themePref}
+                  onChange={setThemePref}
+                  fullWidth
+                  showLabels
+                  ariaLabel="Mobile color theme"
+                />
+              </div>
+
+              {showViewToggle && (
+                <div className="mobile-drawer-section">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={isSubmitting || loading}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void startSession(currentMode, { resetGuided: currentMode === 'guided' });
+                    }}
+                  >
+                    New Session
+                  </button>
+                </div>
+              )}
+            </div>
+          </nav>
+        </>
       )}
 
-      {activeTab !== 'benchmark' && (
-        <main className="wb-stage-layout">
-          <section className="wb-scene-column" aria-label="Interactive Electronics Workbench">
-            {loading && (
-              <div className="wb-loading">
-                <p>Preparing Sallen-Key 3D workbench…</p>
+      <main
+        className={`workspace${labEntering ? ' is-lab-entering' : ''}`}
+        data-route={route}
+        data-stage={route === 'guided' ? String(guidedState.stage) : undefined}
+        style={
+          {
+            '--active-panel-w': `${rightInsetPx}px`,
+            '--panel-w': `${targetPanelWidthPx || 430}px`,
+          } as CSSProperties
+        }
+      >
+        {/* Guided horizontal stage rail — NO duplicate numbering */}
+        {route === 'guided' && (
+          <div className="stage-rail-wrap">
+            <nav
+              className="stage-rail"
+              aria-label="Guided lesson progress"
+              style={{ '--stage-progress': `${stageProgressPct}%` } as CSSProperties}
+            >
+              {GUIDED_STAGES.map((st, idx) => {
+                const isCurrent = guidedState.stage === st.num;
+                const isDone = guidedState.completedStages.includes(st.num) && !isCurrent;
+                return (
+                  <span key={st.num} className="rail-item">
+                    <button
+                      type="button"
+                      className={`rail-step ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      onClick={() => handleSetGuidedStage(st.num)}
+                      data-stage-btn={st.num}
+                    >
+                      <span className="rail-num">{isDone ? '✓' : st.num}</span>
+                      <span className="rail-label">{st.title}</span>
+                    </button>
+                    {idx < GUIDED_STAGES.length - 1 && (
+                      <span className="rail-sep" aria-hidden="true">
+                        &middot;
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+              <span className="stage-rail-progress" aria-hidden="true" />
+            </nav>
+          </div>
+        )}
+
+        <div className="stage-layout">
+          {/* Persistent 3D / Schematic Stage (mounted ONCE across all routes) */}
+          <section className="bench-stage" aria-label="Interactive Sallen-Key workbench">
+            {loading && route !== 'benchmark' && (
+              <div className="wb3d-loading-overlay" role="status">
+                Preparing Sallen-Key 3D workbench…
               </div>
             )}
 
-            {!loading && catalog && activeSession && (
+            {catalog && activeSession && projection && (
               <>
-                <div className="wb-viewport-box">
-                  {renderView === '3d' ? (
-                    <Workbench3D
-                      catalog={catalog}
-                      session={activeSession}
-                      stage={stage}
-                      selectedNode={selectedNode}
-                      selectedFrequencyHz={selectedFrequencyHz}
-                      stagedHypothesis={stagedBoardHypothesis}
-                      isSubmitting={isSubmitting}
-                      resetSignal={resetSignal}
-                      onSelectNode={handleSelectProbeNode}
-                      onSelectFrequency={setSelectedFrequencyHz}
-                      onQuickMeasure={handleQuickMeasure}
-                      onStageComponentHypothesis={handleStageComponentHypothesis}
-                    />
-                  ) : (
+                <div className="scene-host" hidden={renderView === 'schematic' && route !== 'welcome'}>
+                  <Workbench3D
+                    catalog={catalog}
+                    session={activeSession}
+                    stage={workbenchStage}
+                    selectedNode={selectedNode}
+                    selectedFrequencyHz={selectedFrequencyHz}
+                    stagedHypothesis={stagedBoardHypothesis}
+                    isSubmitting={isSubmitting}
+                    resetSignal={resetSignal}
+                    theme={theme}
+                    rightInsetPx={rightInsetPx}
+                    transitionDurationMs={transitionDurationMs}
+                    graphicsQuality={graphicsQuality}
+                    reduceMotion={reduceMotion}
+                    disableVisualEffects={disableVisualEffects}
+                    onResolvedQualityChange={setResolvedQuality}
+                    isHidden={route === 'benchmark' || (renderView === 'schematic' && route !== 'welcome')}
+                    suppressDominantSignals={projection.suppressDominantSignals}
+                    recommendedNodeOverride={projection.recommendedNodeOverride}
+                    dmmStatusOverride={projection.dmmStatusOverride}
+                    allowComponentStaging={projection.allowComponentStaging}
+                    guidedHighlight={projection.guidedHighlight}
+                    onSelectNode={handleSelectProbeNode}
+                    onSelectFrequency={setSelectedFrequencyHz}
+                    onQuickMeasure={handleQuickMeasure}
+                    onStageComponentHypothesis={handleStageComponentHypothesis}
+                  />
+                </div>
+
+                {renderView === 'schematic' && route !== 'welcome' && route !== 'benchmark' && (
+                  <div className="schematic-host">
                     <div className="wb-schematic-wrap">
                       <SchematicSvg
                         catalog={catalog}
                         selectedNode={selectedNode}
                         onSelectNode={handleSelectProbeNode}
                         history={activeSession.history}
-                        recommendation={activeSession.recommendation}
+                        recommendation={
+                          projection.recommendedNodeOverride === null
+                            ? null
+                            : activeSession.recommendation
+                        }
+                        suppressRecommendation={
+                          projection.suppressDominantSignals &&
+                          projection.recommendedNodeOverride === null
+                        }
+                        ambiguousParts={ambiguousPartsForSchematic}
+                        revealedFault={activeSession.outcome?.true_hypothesis_id ?? null}
+                        guidedHighlight={projection.guidedHighlight}
                         disabled={isSubmitting || Boolean(isFinished)}
                       />
                     </div>
-                  )}
-
-                  {stage === 'welcome' && (
-                    <div className="welcome-overlay" data-testid="welcome-overlay">
-                      <div className="welcome-eyebrow">Hands-On Electronics Lab</div>
-                      <h1 className="welcome-headline">
-                        Touch the probe to the board. Find the faulty part.
-                      </h1>
-                      <p className="welcome-desc">
-                        One resistor or capacitor on this Sallen-Key filter has drifted to double
-                        its normal value. Use your limited measurement budget and the Bayesian
-                        assistant to isolate the fault.
-                      </p>
-                      <div className="welcome-ctas">
-                        <button
-                          type="button"
-                          className="hw-btn hw-btn-accent"
-                          onClick={() => handleStartFromWelcome('guided')}
-                          data-testid="start-guided-btn"
-                        >
-                          Start Guided Mission
-                        </button>
-                        <button
-                          type="button"
-                          className="hw-btn hw-btn-light"
-                          onClick={() => handleStartFromWelcome('practice')}
-                          data-testid="start-practice-btn"
-                        >
-                          Open Free Practice
-                        </button>
-                      </div>
-                      <p className="welcome-foot">
-                        1.0 V RMS · Exact AC model · Local CPU · No login required
-                      </p>
-                    </div>
-                  )}
-
-                  {stage === 'active' && (
-                    <div className="wb-floating-note-row">
-                      <div
-                        className={`lab-note ${activeSession.ambiguity_groups.length > 0 ? 'is-ambiguous' : ''} ${isFinished ? (activeSession.outcome?.is_correct ? 'is-correct' : activeSession.outcome?.is_correct === false ? 'is-incorrect' : 'is-abstained') : ''}`}
-                        role="status"
-                        aria-live="polite"
-                      >
-                        <span className="note-tape" aria-hidden="true" />
-                        <div className="note-head-line">
-                          <div className="note-kicker">
-                            {activeSession.ambiguity_groups.length > 0
-                              ? 'Assistant Note · Nominal Equivalence'
-                              : isFinished
-                                ? 'Case Summary'
-                                : 'Lab Note'}
-                          </div>
-                          {tieSummaryText && (
-                            <span className="note-tie-chip mono">{tieSummaryText}</span>
-                          )}
-                        </div>
-                        <h2 className="note-title">{activeSession.tutor.title}</h2>
-                        <p className="note-body">{activeSession.tutor.message}</p>
-
-                        {activeSession.ambiguity_groups.length > 0 && (
-                          <div className="note-ambiguity" data-testid="ambiguity-callout">
-                            <strong>⇄ Tied under nominal model:</strong>{' '}
-                            {activeSession.ambiguity_groups.map((g) => g.join(' / ')).join('; ')}.{' '}
-                            {activeSession.status === 'insufficient_evidence'
-                              ? 'Unresolved despite insufficient evidence.'
-                              : 'Swapping R1 and R2 leaves Vout identical at every frequency.'}
-                          </div>
-                        )}
-
-                        {recommended && recommendedDef && (
-                          <div className="note-rec">
-                            <span>
-                              <strong>★ Recommended:</strong> {recommended.measurement_id} ·{' '}
-                              {displayNodeLabel(recommendedDef.node)} @{' '}
-                              {formatFrequencyHz(recommendedDef.frequency_hz)} (
-                              {formatReasonCodeLabel(recommended.reason_code)} ·{' '}
-                              {formatBits(recommended.expected_information_bits)} EIG)
-                            </span>
-                            <button
-                              type="button"
-                              className="hw-btn hw-btn-teal hw-btn-xs"
-                              disabled={isSubmitting || Boolean(isFinished)}
-                              onClick={() => void handleMeasure(recommended.measurement_id)}
-                            >
-                              Measure {recommended.measurement_id}
-                            </button>
-                          </div>
-                        )}
-
-                        {hasNegativeReading && (
-                          <div
-                            className="note-negative"
-                            role="alert"
-                            data-testid="note-negative-warning"
-                          >
-                            <strong>⚠ Negative estimate:</strong> {NEGATIVE_ESTIMATE_WARNING}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {noticeBanner && (
-                  <div className="wb-banner is-notice" role="status" data-testid="notice-banner">
-                    {noticeBanner}
-                  </div>
-                )}
-                {errorBanner && (
-                  <div className="wb-banner is-error" role="alert" data-testid="error-banner">
-                    <strong>Request error:</strong> {errorBanner}
                   </div>
                 )}
               </>
             )}
+
+            {showHud && activeSession && projection && (
+              <div className="bench-hud" id="bench-hud">
+                <span className="hud-chip">
+                  {activeSession.history.length === 0
+                    ? 'Probe: resting'
+                    : selectedNode === 'A'
+                      ? 'Probe: Node A (TP-A)'
+                      : 'Probe: Output (TP-OUT)'}
+                </span>
+                <span
+                  className={`hud-chip mono ${lastReadingForHud && lastReadingForHud.value_v < 0 ? 'is-negative' : ''}`}
+                >
+                  {lastReadingForHud
+                    ? `${formatVoltageV(lastReadingForHud.value_v)} (${formatFrequencyHz(lastReadingForHud.frequency_hz)})`
+                    : 'No reading yet'}
+                </span>
+                {renderView === '3d' && (
+                  <button
+                    type="button"
+                    className="hud-reset"
+                    onClick={() => setResetSignal((n) => n + 1)}
+                    data-testid="reset-view-btn"
+                  >
+                    Reset view
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="welcome-scrim" aria-hidden="true" />
+            {showExitingWelcome && (
+              <div className="welcome-exit-overlay" aria-hidden="true">
+                <div className="welcome-exit-scrim" />
+                <div className="welcome-exit-copy">
+                  <p className="welcome-kicker">Interactive Circuit Diagnosis Lab</p>
+                  <div className="welcome-title">Learn to diagnose circuits.</div>
+                  <p className="welcome-body">
+                    There&apos;s a hidden fault on this board. Use a virtual multimeter, investigate
+                    the evidence and discover which component is responsible.
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
 
-          {stage === 'active' && !loading && catalog && activeSession && (
-            <aside className="wb-instrument-dock" aria-label="Benchtop Instrument and Diagnosis Panel">
-              {isFixtureClient && activeTab === 'practice' && (
-                <div className="dev-scenario-mini">
-                  <label htmlFor="fixture-scenario-select">Fixture Scenario (dev):</label>
-                  <select
-                    id="fixture-scenario-select"
-                    className="select-input select-sm"
-                    value={practiceScenario}
-                    onChange={(e) =>
-                      handleScenarioChange(e.target.value as PracticeFixtureScenario)
-                    }
-                    disabled={isSubmitting}
-                  >
-                    <option value="standard">Standard (H0–H4)</option>
-                    <option value="stress_negative_and_abstain">
-                      Stress: CM-03 negative &amp; abstain
-                    </option>
-                  </select>
-                </div>
-              )}
-
-              {/* Streamlined Accessible Instrument & Action Card (3D meter is the hero) */}
-              <section className="card card-compact dock-action-card" aria-label="Measurement controls">
-                <div className="dock-status-top">
-                  <span className="mono dmm-status-pill" data-testid="session-status">
-                    {formatStatusIcon(activeSession.status)}{' '}
-                    {formatStatusLabel(activeSession.status)}
-                  </span>
-                  <span className="mono dock-entropy" data-testid="entropy-display">
-                    H = {formatBits(activeSession.entropy_bits)}
-                  </span>
-                </div>
-
-                <div
-                  className={`dock-readout-strip ${latestNodeReading && latestNodeReading.value_v < 0 ? 'is-negative' : ''}`}
-                  aria-live="polite"
-                >
-                  <div className="dock-readout-meta mono">
-                    <span>{selectedNode === 'A' ? 'TP-A' : 'TP-OUT'}</span>
-                    <span>{formatFrequencyHz(selectedFrequencyHz)}</span>
-                  </div>
-                  <div
-                    className="dock-readout-val mono"
-                    title={
-                      latestNodeReading
-                        ? `Raw signed reading: ${latestNodeReading.value_v} V`
-                        : 'Synced with 3D meter'
+          {/* Route Overlay / Panel */}
+          <section ref={panelHostRef} className="panel-host" aria-live="polite">
+            {noticeBanner && (
+              <div className="wb-banner is-notice" role="status" data-testid="notice-banner" style={{ marginBottom: 12, borderRadius: 8 }}>
+                <span>{noticeBanner}</span>
+                {sessionExpiredMode && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      void startSession(sessionExpiredMode, {
+                        resetGuided: sessionExpiredMode === 'guided',
+                      })
                     }
                   >
-                    {isSubmitting
-                      ? 'MEAS…'
-                      : latestNodeReading
-                        ? formatVoltageV(latestNodeReading.value_v)
-                        : '--- V'}
-                  </div>
-                </div>
-                <p className="dock-meter-caption">
-                  3D meter combines 1 Vrms AC excitation &amp; RMS probe. Select frequency, then measure.
+                    Start New Session
+                  </button>
+                )}
+              </div>
+            )}
+
+            {errorBanner && (
+              <div className="wb-banner is-error" role="alert" data-testid="error-banner" style={{ marginBottom: 12, borderRadius: 8 }}>
+                <span>
+                  <strong>Request error:</strong> {errorBanner}
+                </span>
+              </div>
+            )}
+
+            {route === 'welcome' && (
+              <div className="welcome-copy" data-testid="welcome-overlay">
+                <p className="welcome-kicker">Interactive Circuit Diagnosis Lab</p>
+                <h1 className="welcome-title">Learn to diagnose circuits.</h1>
+                <p className="welcome-body">
+                  There&apos;s a hidden fault on this board. Use a virtual multimeter, investigate
+                  the evidence and discover which component is responsible.
                 </p>
-
-                {!recommended &&
-                  activeSession.mode === 'guided' &&
-                  activeSession.revision === 0 && (
-                    <div className="dmm-prompt-note" role="note">
-                      <span className="badge badge-prompt">Teaching Prompt</span> Start with M02 to measure the output voltage.
-                    </div>
-                  )}
-
-                <div className="dock-probe-row" role="group" aria-label="Select probe node">
+                <div className="welcome-actions">
                   <button
                     type="button"
-                    className={`dmm-key probe-mini-btn ${selectedNode === 'VOUT' ? 'is-selected' : ''}`}
-                    onClick={() => handleSelectProbeNode('VOUT')}
-                    disabled={isSubmitting}
+                    className="btn btn-primary btn-lg"
+                    onClick={handleStartGuidedFromWelcome}
+                    data-testid="start-guided-btn"
                   >
-                    TP-OUT (1 cr)
+                    Start Guided Lesson
                   </button>
                   <button
                     type="button"
-                    className={`dmm-key probe-mini-btn ${selectedNode === 'A' ? 'is-selected' : ''} ${recommendedDef?.node === 'A' ? 'is-rec' : ''}`}
-                    onClick={() => handleSelectProbeNode('A')}
-                    disabled={isSubmitting}
+                    className="btn btn-lg"
+                    onClick={() => navigateTo('practice')}
+                    data-testid="start-practice-btn"
                   >
-                    {recommendedDef?.node === 'A' ? '★ TP-A (2 cr)' : 'TP-A (2 cr)'}
+                    Explore the Lab
                   </button>
                 </div>
+                <p className="welcome-hint">
+                  Drag to rotate &middot; Scroll to zoom
+                </p>
+              </div>
+            )}
 
-                {/* Compact 2×3 Measurement Matrix synced with 3D frequency dial */}
-                <div className="meas-matrix" role="group" aria-label="Frequency measurement matrix">
-                  <div className="matrix-corner" aria-hidden="true" />
-                  {freqColumns.map((freq) => {
-                    const isActiveFreq = Math.abs(selectedFrequencyHz - freq) < 50;
-                    const shortLabel =
-                      freq >= 1000 ? `${(freq / 1000).toFixed(2)}k` : `${freq.toFixed(0)}`;
-                    return (
-                      <button
-                        key={freq}
-                        type="button"
-                        className={`matrix-freq-hdr mono ${isActiveFreq ? 'is-active' : ''}`}
-                        onClick={() => setSelectedFrequencyHz(freq)}
-                        disabled={isSubmitting}
-                        aria-pressed={isActiveFreq}
-                        title={`Tune 3D AC source to ${formatFrequencyHz(freq)} (does not spend credits)`}
-                        data-testid={`freq-select-${shortLabel}`}
-                      >
-                        {shortLabel} Hz
-                      </button>
-                    );
-                  })}
-
-                  {(['VOUT', 'A'] as const).map((node) => (
-                    <div className="matrix-row" key={node}>
-                      <span className="matrix-row-label mono">
-                        {node === 'VOUT' ? 'Vout' : 'Node A'}
-                        <small>{node === 'VOUT' ? '1 cr' : '2 cr'}</small>
-                      </span>
-                      {freqColumns.map((freq) => {
-                        const def = catalog.measurements.find(
-                          (m) => m.node === node && Math.abs(m.frequency_hz - freq) < 1,
-                        );
-                        if (!def) return <span key={freq} />;
-                        const isUsed = activeSession.history.some(
-                          (h) => h.measurement_id === def.id,
-                        );
-                        const isAffordable = def.cost <= activeSession.budget_remaining;
-                        const isAvailable = activeSession.available_measurements.includes(def.id);
-                        const isRec = recommended?.measurement_id === def.id;
-                        const canClick =
-                          !isFinished && !isSubmitting && isAvailable && !isUsed && isAffordable;
-
-                        return (
-                          <button
-                            key={def.id}
-                            type="button"
-                            className={`dmm-key matrix-btn mono ${isRec && canClick ? 'is-rec' : ''} ${isUsed ? 'is-used' : ''}`}
-                            disabled={!canClick}
-                            onClick={() => void handleMeasure(def.id)}
-                            data-measurement-id={def.id}
-                            title={`${def.id}: ${displayNodeLabel(def.node)} @ ${formatFrequencyHz(def.frequency_hz)} (${def.cost} cr)`}
-                          >
-                            {def.id}
-                            {isUsed ? ' ✓' : isRec && canClick ? ' ★' : ''}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <PosteriorPanel catalog={catalog} session={activeSession} />
-
-              <DecisionPanel
+            {route === 'guided' && !loading && catalog && activeSession && projection && (
+              <GuidedPanel
                 catalog={catalog}
                 session={activeSession}
+                guided={guidedState}
+                projection={projection}
+                nominalSignatures={nominalSignatures}
+                nominalStatus={nominalStatus}
+                measurementOptions={activeMeasurementOptions}
+                measurementOptionsStatus={activeMeasurementOptionsStatus}
+                selectedNode={selectedNode}
                 selectedHypothesis={selectedHypothesis}
                 stagedBoardHypothesis={stagedBoardHypothesis}
+                isSubmitting={isSubmitting}
+                stageDirection={stageDirection}
+                connectionModeLabel={connectionModeLabel}
+                onSetStage={handleSetGuidedStage}
+                onSetStage1Step={(step: Stage1StepId) =>
+                  setGuidedState((prev) => ({ ...prev, stage1Step: step }))
+                }
+                onSetStage1Check={(answer: 'A' | 'B' | 'OUT') =>
+                  setGuidedState((prev) => ({
+                    ...prev,
+                    stage1Check: answer,
+                    completedStages:
+                      answer === 'A' ? markCompleted(prev.completedStages, 1) : prev.completedStages,
+                  }))
+                }
+                onSetPrediction={(prediction: PredictionChoice) =>
+                  setGuidedState((prev) => ({
+                    ...prev,
+                    prediction,
+                    completedStages: markCompleted(prev.completedStages, 2),
+                  }))
+                }
+                onSelectNode={handleSelectProbeNode}
+                onMeasure={(id) => void handleMeasure(id)}
+                onToggleSuggestion={() =>
+                  setGuidedState((prev) => ({
+                    ...prev,
+                    showAssistantSuggestion: !prev.showAssistantSuggestion,
+                  }))
+                }
+                onSetCompareAnswer={(answer: CompareAnswerChoice) =>
+                  setGuidedState((prev) => ({
+                    ...prev,
+                    compareAnswer: answer,
+                    completedStages: markCompleted(prev.completedStages, 6),
+                  }))
+                }
                 onSelectHypothesis={(hypId) => {
                   setSelectedHypothesis(hypId);
                   setStagedBoardHypothesis(null);
                 }}
-                onDiagnose={() => void handleDiagnose()}
+                onDiagnose={(overrideId) => void handleDiagnose(overrideId)}
                 onConfirmBoardDiagnose={() =>
                   void handleDiagnose(stagedBoardHypothesis ?? undefined)
                 }
                 onCancelBoardSelection={() => setStagedBoardHypothesis(null)}
                 onAbstain={() => void handleAbstain()}
-                onNewSession={() => void startSession(activeSession.mode)}
-                isSubmitting={isSubmitting}
+                onRevealHint={() =>
+                  setGuidedState((prev) => ({
+                    ...prev,
+                    visibleHintCount: prev.visibleHintCount + 1,
+                    hintsUsed: prev.hintsUsed + 1,
+                  }))
+                }
+                onSetConfirmingEarly={(open) =>
+                  setGuidedState((prev) => ({ ...prev, confirmingEarly: open }))
+                }
+                onRestartLesson={() => {
+                  setStageDirection('forward');
+                  setGuidedState(createInitialGuidedPresentationState());
+                  void startSession('guided', { resetGuided: true });
+                }}
+                onOpenPractice={() => navigateTo('practice')}
               />
+            )}
 
-              <HistoryTable history={activeSession.history} />
-            </aside>
-          )}
-        </main>
-      )}
+            {route === 'practice' && !loading && catalog && activeSession && (
+              <PracticePanel
+                catalog={catalog}
+                session={activeSession}
+                nominalSignatures={nominalSignatures}
+                nominalStatus={nominalStatus}
+                measurementOptions={activeMeasurementOptions}
+                measurementOptionsStatus={activeMeasurementOptionsStatus}
+                selectedHypothesis={selectedHypothesis}
+                stagedBoardHypothesis={stagedBoardHypothesis}
+                isSubmitting={isSubmitting}
+                isFixtureClient={isFixtureClient}
+                practiceScenario={practiceScenario}
+                connectionModeLabel={connectionModeLabel}
+                onScenarioChange={handleScenarioChange}
+                onMeasure={(id) => void handleMeasure(id)}
+                onSelectHypothesis={(hypId) => {
+                  setSelectedHypothesis(hypId);
+                  setStagedBoardHypothesis(null);
+                }}
+                onDiagnose={(overrideId) => void handleDiagnose(overrideId)}
+                onConfirmBoardDiagnose={() =>
+                  void handleDiagnose(stagedBoardHypothesis ?? undefined)
+                }
+                onCancelBoardSelection={() => setStagedBoardHypothesis(null)}
+                onAbstain={() => void handleAbstain()}
+                onNewSession={() => void startSession('practice')}
+              />
+            )}
+
+            {route === 'benchmark' && (
+              <BenchmarkPanel client={client} connectionModeLabel={connectionModeLabel} />
+            )}
+          </section>
+        </div>
+      </main>
     </div>
   );
 }

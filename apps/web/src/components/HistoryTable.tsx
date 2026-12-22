@@ -1,27 +1,28 @@
+// LicenseRef-MITNC-1.0
 import { useState } from 'react';
 import type { MeasurementRecord } from '../types/api';
 import {
-  displayNodeLabel,
-  formatFrequencyHz,
+  formatMeasurementLabel,
   formatVoltageV,
   NEGATIVE_ESTIMATE_WARNING,
 } from '../utils/format';
 
 export interface HistoryTableProps {
   history: MeasurementRecord[];
+  defaultExpanded?: boolean;
 }
 
-export function HistoryTable({ history }: HistoryTableProps) {
-  const [expanded, setExpanded] = useState(true);
+export function HistoryTable({ history, defaultExpanded = true }: HistoryTableProps) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const hasNegative = history.some((record) => record.value_v < 0);
   const showBody = expanded || hasNegative;
 
   return (
-    <section className="card card-compact" aria-labelledby="history-heading">
-      <div className="card-header history-header">
-        <h2 id="history-heading" className="card-title">
-          History <span className="mono muted-count">({history.length})</span>
-        </h2>
+    <section className="card" aria-labelledby="history-heading">
+      <div className="card-title">
+        <span id="history-heading">
+          Measurement Log <span className="mono muted-count">({history.length})</span>
+        </span>
         {history.length > 0 && !hasNegative && (
           <button
             type="button"
@@ -36,11 +37,11 @@ export function HistoryTable({ history }: HistoryTableProps) {
 
       {hasNegative && (
         <div
-          className="warning-banner warning-negative warning-tight"
+          className="card card-danger warning-compact"
           role="alert"
           data-testid="negative-warning"
         >
-          <strong>⚠ Negative estimate:</strong> {NEGATIVE_ESTIMATE_WARNING}
+          <strong>Negative estimate:</strong> {NEGATIVE_ESTIMATE_WARNING}
         </div>
       )}
 
@@ -52,11 +53,9 @@ export function HistoryTable({ history }: HistoryTableProps) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">ID</th>
-                  <th scope="col">Node</th>
-                  <th scope="col">Freq</th>
+                  <th scope="col">Location &amp; frequency</th>
                   <th scope="col">Cost</th>
-                  <th scope="col">RMS V</th>
+                  <th scope="col">Voltage (signed)</th>
                 </tr>
               </thead>
               <tbody>
@@ -67,19 +66,18 @@ export function HistoryTable({ history }: HistoryTableProps) {
                       key={`${record.step}-${record.measurement_id}`}
                       className={isNegative ? 'row-negative' : undefined}
                     >
-                      <td className="mono">
-                        <strong>{record.measurement_id}</strong>
+                      <td>
+                        <strong>{formatMeasurementLabel(record.node, record.frequency_hz)}</strong>
                       </td>
-                      <td>{displayNodeLabel(record.node)}</td>
-                      <td className="mono">{formatFrequencyHz(record.frequency_hz)}</td>
-                      <td className="mono">{record.cost}c</td>
-                      <td className="mono" title={`Raw signed value: ${record.value_v} V`}>
+                      <td className="mono">{record.cost} cr</td>
+                      <td
+                        className="mono"
+                        title={`${record.measurement_id} · Raw signed value: ${record.value_v} V`}
+                      >
                         <span className={isNegative ? 'value-negative' : undefined}>
                           {formatVoltageV(record.value_v)}
                         </span>
-                        {isNegative && (
-                          <span className="badge badge-negative inline-badge">⚠ Neg</span>
-                        )}
+                        {isNegative && <span className="pill pill-danger inline-pill">Neg</span>}
                       </td>
                     </tr>
                   );

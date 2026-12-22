@@ -324,6 +324,8 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
     ]);
     redCable.geometry.dispose();
     redCable.geometry = new THREE.TubeGeometry(curve, 28, 0.034, 8, false);
+    redCable.geometry.computeBoundingSphere();
+    redCable.updateMatrixWorld(true);
   }
 
   function dispose() {
