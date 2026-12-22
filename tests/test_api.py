@@ -52,7 +52,7 @@ def test_frozen_openapi_and_catalog():
     assert [(c["from_node"],c["to_node"]) for c in cat["components"]] == [
         ("VIN","A"),("A","B"),("A","VOUT"),("B","GND")]
     assert [a["cost"] for a in cat["measurements"]] == [1,1,1,2,2,2]
-    error(get("/api/v1/benchmark"), "BENCHMARK_UNAVAILABLE", 503)
+    assert get("/api/v1/benchmark").status_code == 200
 
 
 def test_guided_flow():

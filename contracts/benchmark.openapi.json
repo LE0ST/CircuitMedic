@@ -1,0 +1,574 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CircuitMedic Benchmark API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/benchmark/v1"
+    }
+  ],
+  "paths": {
+    "/results": {
+      "get": {
+        "summary": "Results",
+        "description": "Accepted simulations only. Missing or unverified bytes fail closed on every read.",
+        "operationId": "results_results_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Results"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unavailable"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Bootstrap": {
+        "properties": {
+          "paired": {
+            "type": "boolean",
+            "const": true,
+            "title": "Paired"
+          },
+          "unit": {
+            "type": "string",
+            "const": "episode",
+            "title": "Unit"
+          },
+          "resamples": {
+            "type": "integer",
+            "const": 2000,
+            "title": "Resamples"
+          },
+          "intervals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Intervals"
+            },
+            "propertyNames": {
+              "enum": [
+                "random",
+                "fixed",
+                "eig",
+                "eig_cost"
+              ]
+            },
+            "type": "object",
+            "title": "Intervals"
+          },
+          "eig_cost_comparisons": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "propertyNames": {
+              "enum": [
+                "random",
+                "fixed",
+                "eig"
+              ]
+            },
+            "type": "object",
+            "title": "Eig Cost Comparisons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "paired",
+          "unit",
+          "resamples",
+          "intervals",
+          "eig_cost_comparisons"
+        ],
+        "title": "Bootstrap"
+      },
+      "Comparison": {
+        "properties": {
+          "savings": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "accuracy_difference": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "cost_superiority": {
+            "type": "boolean",
+            "title": "Cost Superiority"
+          },
+          "accuracy_noninferiority": {
+            "type": "boolean",
+            "title": "Accuracy Noninferiority"
+          },
+          "joint": {
+            "type": "boolean",
+            "title": "Joint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "savings",
+          "accuracy_difference",
+          "cost_superiority",
+          "accuracy_noninferiority",
+          "joint"
+        ],
+        "title": "Comparison",
+        "description": "Paired EIG/Cost contrasts in credits and global accuracy fractions."
+      },
+      "Interval": {
+        "properties": {
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval"
+      },
+      "Intervals": {
+        "properties": {
+          "accuracy": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "abstention_rate": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "mean_cost": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "brier_score": {
+            "$ref": "#/components/schemas/Interval"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "accuracy",
+          "coverage",
+          "abstention_rate",
+          "mean_cost",
+          "brier_score"
+        ],
+        "title": "Intervals"
+      },
+      "Metrics": {
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "title": "Episodes"
+          },
+          "accuracy": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Accuracy"
+          },
+          "coverage": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage"
+          },
+          "abstention_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Abstention Rate"
+          },
+          "selective_accuracy": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selective Accuracy"
+          },
+          "error_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Error Rate"
+          },
+          "confident_error_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confident Error Rate"
+          },
+          "ambiguity_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Ambiguity Rate"
+          },
+          "mean_cost": {
+            "type": "number",
+            "title": "Mean Cost"
+          },
+          "mean_measurements": {
+            "type": "number",
+            "title": "Mean Measurements"
+          },
+          "brier_score": {
+            "type": "number",
+            "title": "Brier Score"
+          },
+          "negative_readings": {
+            "type": "integer",
+            "title": "Negative Readings"
+          },
+          "latency_p50_ms": {
+            "type": "number",
+            "title": "Latency P50 Ms"
+          },
+          "latency_p95_ms": {
+            "type": "number",
+            "title": "Latency P95 Ms"
+          },
+          "shared_stop_p50_ms": {
+            "type": "number",
+            "title": "Shared Stop P50 Ms"
+          },
+          "shared_stop_p95_ms": {
+            "type": "number",
+            "title": "Shared Stop P95 Ms"
+          },
+          "selection_p50_ms": {
+            "type": "number",
+            "title": "Selection P50 Ms"
+          },
+          "selection_p95_ms": {
+            "type": "number",
+            "title": "Selection P95 Ms"
+          },
+          "by_hypothesis": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Subgroup"
+            },
+            "propertyNames": {
+              "enum": [
+                "H0",
+                "H1",
+                "H2",
+                "H3",
+                "H4"
+              ]
+            },
+            "type": "object",
+            "title": "By Hypothesis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "episodes",
+          "accuracy",
+          "coverage",
+          "abstention_rate",
+          "selective_accuracy",
+          "error_rate",
+          "confident_error_rate",
+          "ambiguity_rate",
+          "mean_cost",
+          "mean_measurements",
+          "brier_score",
+          "negative_readings",
+          "latency_p50_ms",
+          "latency_p95_ms",
+          "shared_stop_p50_ms",
+          "shared_stop_p95_ms",
+          "selection_p50_ms",
+          "selection_p95_ms",
+          "by_hypothesis"
+        ],
+        "title": "Metrics"
+      },
+      "Results": {
+        "properties": {
+          "protocol_version": {
+            "type": "string",
+            "const": "1.1",
+            "title": "Protocol Version"
+          },
+          "scientific_candidate": {
+            "type": "string",
+            "title": "Scientific Candidate"
+          },
+          "artifact_sha256": {
+            "type": "string",
+            "title": "Artifact Sha256"
+          },
+          "distinct_physical_cases": {
+            "type": "integer",
+            "title": "Distinct Physical Cases"
+          },
+          "scenario_episodes": {
+            "type": "integer",
+            "title": "Scenario Episodes"
+          },
+          "scored_trajectories": {
+            "type": "integer",
+            "title": "Scored Trajectories"
+          },
+          "output_cost": {
+            "type": "integer",
+            "title": "Output Cost"
+          },
+          "budget": {
+            "type": "integer",
+            "title": "Budget"
+          },
+          "diagnosis_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Diagnosis Threshold"
+          },
+          "noninferiority_margin": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Noninferiority Margin"
+          },
+          "confidence_level": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Level"
+          },
+          "interval_method": {
+            "type": "string",
+            "const": "marginal_percentile",
+            "title": "Interval Method"
+          },
+          "multiplicity_adjusted": {
+            "type": "boolean",
+            "const": false,
+            "title": "Multiplicity Adjusted"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 8,
+            "title": "Scenarios"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "protocol_version",
+          "scientific_candidate",
+          "artifact_sha256",
+          "distinct_physical_cases",
+          "scenario_episodes",
+          "scored_trajectories",
+          "output_cost",
+          "budget",
+          "diagnosis_threshold",
+          "noninferiority_margin",
+          "confidence_level",
+          "interval_method",
+          "multiplicity_adjusted",
+          "limitations",
+          "scenarios"
+        ],
+        "title": "Results"
+      },
+      "Scenario": {
+        "properties": {
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "tolerance",
+              "noise",
+              "combined",
+              "primary_noise_5mv",
+              "primary_noise_15mv",
+              "primary_cost_1",
+              "primary_cost_3"
+            ],
+            "title": "Scenario"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "distribution_shift",
+              "noise_sensitivity",
+              "cost_sensitivity"
+            ],
+            "title": "Kind"
+          },
+          "confirmatory": {
+            "type": "boolean",
+            "title": "Confirmatory"
+          },
+          "reuses_primary_cases_and_noise": {
+            "type": "boolean",
+            "title": "Reuses Primary Cases And Noise"
+          },
+          "partition_index": {
+            "type": "integer",
+            "title": "Partition Index"
+          },
+          "episodes": {
+            "type": "integer",
+            "title": "Episodes"
+          },
+          "tolerance": {
+            "type": "number",
+            "title": "Tolerance"
+          },
+          "generation_sigma_v": {
+            "type": "number",
+            "title": "Generation Sigma V"
+          },
+          "inference_sigma_v": {
+            "type": "number",
+            "title": "Inference Sigma V"
+          },
+          "internal_cost": {
+            "type": "integer",
+            "title": "Internal Cost"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Metrics"
+            },
+            "propertyNames": {
+              "enum": [
+                "random",
+                "fixed",
+                "eig",
+                "eig_cost"
+              ]
+            },
+            "type": "object",
+            "title": "Metrics"
+          },
+          "bootstrap": {
+            "$ref": "#/components/schemas/Bootstrap"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario",
+          "kind",
+          "confirmatory",
+          "reuses_primary_cases_and_noise",
+          "partition_index",
+          "episodes",
+          "tolerance",
+          "generation_sigma_v",
+          "inference_sigma_v",
+          "internal_cost",
+          "metrics",
+          "bootstrap"
+        ],
+        "title": "Scenario"
+      },
+      "Subgroup": {
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "title": "Episodes"
+          },
+          "accuracy": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Accuracy"
+          },
+          "coverage": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage"
+          },
+          "abstention_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Abstention Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "episodes",
+          "accuracy",
+          "coverage",
+          "abstention_rate"
+        ],
+        "title": "Subgroup"
+      },
+      "Unavailable": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "BENCHMARK_UNAVAILABLE",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Unavailable"
+      }
+    }
+  }
+}

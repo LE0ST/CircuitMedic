@@ -1,0 +1,2955 @@
+{
+  "cost_sensitivity": {
+    "primary_cost_1": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": false
+            },
+            "savings": {
+              "high": 0.0,
+              "low": 0.0
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.04039999999999999,
+              "low": 0.0252
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.05320999999999986,
+              "low": 0.0027999999999999137
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.00880000000000003,
+              "low": 0.0
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.41880000000000006,
+              "low": 0.3568
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9972,
+              "low": 0.992
+            },
+            "brier_score": {
+              "high": 0.015786578343655242,
+              "low": 0.005507897377010647
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.4432,
+              "low": 1.404
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9972,
+              "low": 0.992
+            },
+            "brier_score": {
+              "high": 0.015786578343655242,
+              "low": 0.005507897377010647
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.4432,
+              "low": 1.404
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9696,
+              "low": 0.9544
+            },
+            "brier_score": {
+              "high": 0.09001856818916014,
+              "low": 0.06011516210025195
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.47081,
+              "low": 1.4304
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.994,
+              "low": 0.9864
+            },
+            "brier_score": {
+              "high": 0.026657152049485502,
+              "low": 0.011817139207907978
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.84401,
+              "low": 1.7772
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 2500,
+      "generation_sigma_v": 0.01,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 1,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9948,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.010242638615186856,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.978,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0052,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0052,
+          "latency_p50_ms": 1.0041000205092132,
+          "latency_p95_ms": 1.880559997516684,
+          "mean_cost": 1.4236,
+          "mean_measurements": 1.4236,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007800001185387373,
+          "selection_p95_ms": 0.014200020814314485,
+          "selective_accuracy": 0.9948,
+          "shared_stop_p50_ms": 1.0019000037573278,
+          "shared_stop_p95_ms": 1.8787699867971237
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9948,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.010242638615186856,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.978,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0052,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0052,
+          "latency_p50_ms": 1.002099976176396,
+          "latency_p95_ms": 1.85383997450117,
+          "mean_cost": 1.4236,
+          "mean_measurements": 1.4236,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.01409999094903469,
+          "selective_accuracy": 0.9948,
+          "shared_stop_p50_ms": 0.9992000123020262,
+          "shared_stop_p95_ms": 1.845889995456671
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9624,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.07414275646611942,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.944,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.87,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0376,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0376,
+          "latency_p50_ms": 1.005999991321005,
+          "latency_p95_ms": 1.8570999964140356,
+          "mean_cost": 1.4504,
+          "mean_measurements": 1.4504,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.00689999433234334,
+          "selection_p95_ms": 0.011800002539530396,
+          "selective_accuracy": 0.9624,
+          "shared_stop_p50_ms": 1.0020999907283112,
+          "shared_stop_p95_ms": 1.8493749957997352
+        },
+        "random": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9904,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.01885475413719697,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.99,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.976,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.992,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0096,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0096,
+          "latency_p50_ms": 1.0307999909855425,
+          "latency_p95_ms": 1.9227199809392912,
+          "mean_cost": 1.8108,
+          "mean_measurements": 1.8108,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.04939999780617654,
+          "selection_p95_ms": 0.09040998993441457,
+          "selective_accuracy": 0.9904,
+          "shared_stop_p50_ms": 1.0104999819304794,
+          "shared_stop_p95_ms": 1.8680400011362503
+        }
+      },
+      "partition_index": 2,
+      "scenario": "primary_cost_1",
+      "timing_s": {
+        "bootstrap": 0.7053325999877416,
+        "evaluation": 28.50385730000562,
+        "generation": 0.00030529999639838934,
+        "total": 29.43676169999526
+      },
+      "tolerance": 0.05
+    },
+    "primary_cost_3": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.008000000000000007,
+              "low": 0.0023999999999999577
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 1.2788,
+              "low": 1.1631900000000002
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.04520000000000002,
+              "low": 0.030000000000000027
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.1639999999999997,
+              "low": 0.11319999999999997
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.10240000000000005,
+              "low": 0.0796
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 1.314,
+              "low": 1.1879899999999997
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9972,
+              "low": 0.9916
+            },
+            "brier_score": {
+              "high": 0.016659979153710324,
+              "low": 0.005553916963232946
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 3.4432,
+              "low": 3.404
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 1.0,
+              "low": 0.9988
+            },
+            "brier_score": {
+              "high": 0.0021907015602658847,
+              "low": 3.7743379209247747e-07
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.2596,
+              "low": 2.1448
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9696,
+              "low": 0.9544
+            },
+            "brier_score": {
+              "high": 0.09001856818916014,
+              "low": 0.06011516210025195
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.3996,
+              "low": 2.28118
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.0932,
+              "low": 0.0708
+            },
+            "accuracy": {
+              "high": 0.92,
+              "low": 0.8972
+            },
+            "brier_score": {
+              "high": 0.06928817641784418,
+              "low": 0.05121590881577723
+            },
+            "coverage": {
+              "high": 0.9292,
+              "low": 0.9068
+            },
+            "mean_cost": {
+              "high": 3.5184100000000003,
+              "low": 3.39079
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 2500,
+      "generation_sigma_v": 0.01,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 3,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9944,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.011042439782240043,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.976,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0056,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0056,
+          "latency_p50_ms": 1.0106000117957592,
+          "latency_p95_ms": 1.7312699696049074,
+          "mean_cost": 3.4236,
+          "mean_measurements": 1.4236,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007800001185387373,
+          "selection_p95_ms": 0.013500015484169126,
+          "selective_accuracy": 0.9944,
+          "shared_stop_p50_ms": 1.0080999927595258,
+          "shared_stop_p95_ms": 1.717699982691555
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9996,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.0007306209337462668,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0004,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0004,
+          "latency_p50_ms": 1.0071000142488629,
+          "latency_p95_ms": 1.7918799945618957,
+          "mean_cost": 2.202,
+          "mean_measurements": 1.402,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.013899989426136017,
+          "selective_accuracy": 0.9996,
+          "shared_stop_p50_ms": 1.0033000144176185,
+          "shared_stop_p95_ms": 1.7908199923112993
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9624,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.07414275646611942,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.944,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.87,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0376,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0376,
+          "latency_p50_ms": 1.0136500204680488,
+          "latency_p95_ms": 1.757775004080031,
+          "mean_cost": 2.3392,
+          "mean_measurements": 1.4504,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.006999995093792677,
+          "selection_p95_ms": 0.011399999493733048,
+          "selective_accuracy": 0.9624,
+          "shared_stop_p50_ms": 1.0095000034198165,
+          "shared_stop_p95_ms": 1.7497500011813827
+        },
+        "random": {
+          "abstention_rate": 0.082,
+          "accuracy": 0.9084,
+          "ambiguity_rate": 0.082,
+          "brier_score": 0.05985268382867337,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.178,
+              "accuracy": 0.812,
+              "coverage": 0.822,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.232,
+              "accuracy": 0.764,
+              "coverage": 0.768,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.976,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.992,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0096,
+          "coverage": 0.918,
+          "episodes": 2500,
+          "error_rate": 0.0096,
+          "latency_p50_ms": 1.0329000215278938,
+          "latency_p95_ms": 1.8315549867111256,
+          "mean_cost": 3.4544,
+          "mean_measurements": 1.7072,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.050349990488030016,
+          "selection_p95_ms": 0.09316500072600316,
+          "selective_accuracy": 0.9895424836601308,
+          "shared_stop_p50_ms": 1.015500005451031,
+          "shared_stop_p95_ms": 1.7709299994749017
+        }
+      },
+      "partition_index": 2,
+      "scenario": "primary_cost_3",
+      "timing_s": {
+        "bootstrap": 0.7496611000096891,
+        "evaluation": 28.05605220000143,
+        "generation": 0.00024360002134926617,
+        "total": 29.02677520000725
+      },
+      "tolerance": 0.05
+    }
+  },
+  "hardware": {
+    "machine": "AMD64",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "processor": "Intel64 Family 6 Model 69 Stepping 1, GenuineIntel",
+    "python": "3.12.14"
+  },
+  "noise_sensitivity": {
+    "primary_noise_15mv": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.015999999999999907,
+              "low": 0.0048000000000000265
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.66081,
+              "low": 0.5795899999999999
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.057599999999999985,
+              "low": 0.038799999999999946
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.10201000000000003,
+              "low": 0.06319999999999992
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.047599999999999976,
+              "low": 0.031200000000000006
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.9667999999999999,
+              "low": 0.8647799999999998
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.988,
+              "low": 0.9783900000000001
+            },
+            "brier_score": {
+              "high": 0.04292079155659855,
+              "low": 0.02380144864982982
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.4496,
+              "low": 2.4104
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9968,
+              "low": 0.9904
+            },
+            "brier_score": {
+              "high": 0.018686715316095042,
+              "low": 0.006314287110015891
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.8484099999999999,
+              "low": 1.77039
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.9544,
+              "low": 0.9364
+            },
+            "brier_score": {
+              "high": 0.12576565358859865,
+              "low": 0.09023048314548167
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.9324,
+              "low": 1.8516
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.024,
+              "low": 0.0132
+            },
+            "accuracy": {
+              "high": 0.9620099999999999,
+              "low": 0.9456
+            },
+            "brier_score": {
+              "high": 0.07630742706751847,
+              "low": 0.05096377782459998
+            },
+            "coverage": {
+              "high": 0.9868,
+              "low": 0.976
+            },
+            "mean_cost": {
+              "high": 2.77682,
+              "low": 2.67159
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 2500,
+      "generation_sigma_v": 0.015,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 2,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9832,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.033248605482776764,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.98,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.98,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.958,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.998,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0168,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0168,
+          "latency_p50_ms": 0.9908000065479428,
+          "latency_p95_ms": 1.661900011822581,
+          "mean_cost": 2.43,
+          "mean_measurements": 1.4292,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.013300013961270452,
+          "selective_accuracy": 0.9832,
+          "shared_stop_p50_ms": 0.9866000036709011,
+          "shared_stop_p95_ms": 1.6566200007218865
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9936,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.012449123774797167,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.988,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.996,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.988,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0064,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0064,
+          "latency_p50_ms": 0.9839000122155994,
+          "latency_p95_ms": 1.6041499955463219,
+          "mean_cost": 1.8092,
+          "mean_measurements": 1.4096,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007599999662488699,
+          "selection_p95_ms": 0.013499986380338669,
+          "selective_accuracy": 0.9936,
+          "shared_stop_p50_ms": 0.9810000046854839,
+          "shared_stop_p95_ms": 1.5950650093145653
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9456,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.10765479380026716,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.904,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.988,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.984,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.852,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0544,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0544,
+          "latency_p50_ms": 0.988499989034608,
+          "latency_p95_ms": 1.6598350033746099,
+          "mean_cost": 1.892,
+          "mean_measurements": 1.4472,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.006700021913275123,
+          "selection_p95_ms": 0.01090002479031682,
+          "selective_accuracy": 0.9456,
+          "shared_stop_p50_ms": 0.9866999898804352,
+          "shared_stop_p95_ms": 1.653529993200209
+        },
+        "random": {
+          "abstention_rate": 0.0184,
+          "accuracy": 0.9544,
+          "ambiguity_rate": 0.0176,
+          "brier_score": 0.06302577943041492,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.044,
+              "accuracy": 0.92,
+              "coverage": 0.956,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.99,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.048,
+              "accuracy": 0.928,
+              "coverage": 0.952,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.954,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.98,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0272,
+          "coverage": 0.9816,
+          "episodes": 2500,
+          "error_rate": 0.0272,
+          "latency_p50_ms": 1.0178999800700694,
+          "latency_p95_ms": 1.7081599973607804,
+          "mean_cost": 2.724,
+          "mean_measurements": 1.8052,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.048200017772614956,
+          "selection_p95_ms": 0.08264000643976029,
+          "selective_accuracy": 0.9722901385493072,
+          "shared_stop_p50_ms": 0.9963999909814447,
+          "shared_stop_p95_ms": 1.6569599974900477
+        }
+      },
+      "partition_index": 2,
+      "scenario": "primary_noise_15mv",
+      "timing_s": {
+        "bootstrap": 0.7761127999983728,
+        "evaluation": 27.70513430002029,
+        "generation": 0.00026199998683296144,
+        "total": 28.677398900006665
+      },
+      "tolerance": 0.05
+    },
+    "primary_noise_5mv": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.0028000000000000247,
+              "low": 0.0
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.6568100000000002,
+              "low": 0.5763900000000003
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.03481,
+              "low": 0.02200000000000002
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.10560000000000014,
+              "low": 0.07240000000000002
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.02839999999999998,
+              "low": 0.017189999999999993
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.9444100000000001,
+              "low": 0.8427700000000002
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 1.0,
+              "low": 0.9972
+            },
+            "brier_score": {
+              "high": 0.00559074492527194,
+              "low": 8.515951288611415e-06
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.43721,
+              "low": 2.3988
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "brier_score": {
+              "high": 5.73304206755112e-08,
+              "low": 1.463434813335964e-11
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.8384,
+              "low": 1.7616
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.978,
+              "low": 0.96519
+            },
+            "brier_score": {
+              "high": 0.06877135335589185,
+              "low": 0.04300687734185537
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.93,
+              "low": 1.84999
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.0228,
+              "low": 0.0128
+            },
+            "accuracy": {
+              "high": 0.98281,
+              "low": 0.9716
+            },
+            "brier_score": {
+              "high": 0.024671997093064838,
+              "low": 0.01299736274010218
+            },
+            "coverage": {
+              "high": 0.9872,
+              "low": 0.9772
+            },
+            "mean_cost": {
+              "high": 2.7444,
+              "low": 2.64159
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 2500,
+      "generation_sigma_v": 0.005,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 2,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.9988,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.0024008642107120302,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.994,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0012,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0012,
+          "latency_p50_ms": 1.0074000456370413,
+          "latency_p95_ms": 1.9083199847955257,
+          "mean_cost": 2.418,
+          "mean_measurements": 1.418,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007800001185387373,
+          "selection_p95_ms": 0.014300021575763822,
+          "selective_accuracy": 0.9988,
+          "shared_stop_p50_ms": 1.0039999906439334,
+          "shared_stop_p95_ms": 1.9022799970116466
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 1.0,
+          "ambiguity_rate": 0.0,
+          "brier_score": 1.9215425394367023e-08,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.0,
+          "latency_p50_ms": 1.0019500186899677,
+          "latency_p95_ms": 1.8980050153913908,
+          "mean_cost": 1.8,
+          "mean_measurements": 1.4,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.014300021575763822,
+          "selective_accuracy": 1.0,
+          "shared_stop_p50_ms": 0.9981000039260834,
+          "shared_stop_p95_ms": 1.8915249966084957
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.972,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.05500877436011076,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.968,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.892,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.028,
+          "coverage": 1.0,
+          "episodes": 2500,
+          "error_rate": 0.028,
+          "latency_p50_ms": 1.0101000079885125,
+          "latency_p95_ms": 1.909240004897583,
+          "mean_cost": 1.8892,
+          "mean_measurements": 1.4456,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.00689999433234334,
+          "selection_p95_ms": 0.012100004823878407,
+          "selective_accuracy": 0.972,
+          "shared_stop_p50_ms": 1.0061000066343695,
+          "shared_stop_p95_ms": 1.8978099862579254
+        },
+        "random": {
+          "abstention_rate": 0.0176,
+          "accuracy": 0.9776,
+          "ambiguity_rate": 0.0176,
+          "brier_score": 0.018294669234558886,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.042,
+              "accuracy": 0.954,
+              "coverage": 0.958,
+              "episodes": 500
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H2": {
+              "abstention_rate": 0.046,
+              "accuracy": 0.954,
+              "coverage": 0.954,
+              "episodes": 500
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.98,
+              "coverage": 1.0,
+              "episodes": 500
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 500
+            }
+          },
+          "confident_error_rate": 0.0048,
+          "coverage": 0.9824,
+          "episodes": 2500,
+          "error_rate": 0.0048,
+          "latency_p50_ms": 1.0366000060457736,
+          "latency_p95_ms": 1.9648200017400086,
+          "mean_cost": 2.6928,
+          "mean_measurements": 1.7836,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.049700000090524554,
+          "selection_p95_ms": 0.093210011254996,
+          "selective_accuracy": 0.995114006514658,
+          "shared_stop_p50_ms": 1.0127999994438142,
+          "shared_stop_p95_ms": 1.9168700091540798
+        }
+      },
+      "partition_index": 2,
+      "scenario": "primary_noise_5mv",
+      "timing_s": {
+        "bootstrap": 0.678363300015917,
+        "evaluation": 28.922601900005247,
+        "generation": 0.0003239999932702631,
+        "total": 29.847659799997928
+      },
+      "tolerance": 0.05
+    }
+  },
+  "notes": [
+    "Secondary analyses reuse primary physical cases and standardized noise.",
+    "Inference sigma remains 0.010 V under every shift and sensitivity."
+  ],
+  "primary": {
+    "bootstrap": {
+      "eig_cost_comparisons": {
+        "eig": {
+          "accuracy_difference": {
+            "high": 0.007600000000000051,
+            "low": 0.0020000000000000018
+          },
+          "development_claim_gate": {
+            "accuracy_difference_above_margin": true,
+            "note": "Development intervals are exploratory and are not confirmatory claims.",
+            "savings_lower_bound_positive": true
+          },
+          "savings": {
+            "high": 0.6603999999999999,
+            "low": 0.5803899999999999
+          }
+        },
+        "fixed": {
+          "accuracy_difference": {
+            "high": 0.04520000000000002,
+            "low": 0.030000000000000027
+          },
+          "development_claim_gate": {
+            "accuracy_difference_above_margin": true,
+            "note": "Development intervals are exploratory and are not confirmatory claims.",
+            "savings_lower_bound_positive": true
+          },
+          "savings": {
+            "high": 0.11080000000000001,
+            "low": 0.07519999999999993
+          }
+        },
+        "random": {
+          "accuracy_difference": {
+            "high": 0.03359999999999996,
+            "low": 0.02079999999999993
+          },
+          "development_claim_gate": {
+            "accuracy_difference_above_margin": true,
+            "note": "Development intervals are exploratory and are not confirmatory claims.",
+            "savings_lower_bound_positive": true
+          },
+          "savings": {
+            "high": 0.9500100000000001,
+            "low": 0.8484
+          }
+        }
+      },
+      "intervals": {
+        "eig": {
+          "abstention_rate": {
+            "high": 0.0,
+            "low": 0.0
+          },
+          "accuracy": {
+            "high": 0.9972,
+            "low": 0.992
+          },
+          "brier_score": {
+            "high": 0.015786578343655242,
+            "low": 0.005507897377010647
+          },
+          "coverage": {
+            "high": 1.0,
+            "low": 1.0
+          },
+          "mean_cost": {
+            "high": 2.4436,
+            "low": 2.4044
+          }
+        },
+        "eig_cost": {
+          "abstention_rate": {
+            "high": 0.0,
+            "low": 0.0
+          },
+          "accuracy": {
+            "high": 1.0,
+            "low": 0.9988
+          },
+          "brier_score": {
+            "high": 0.0021907015602658847,
+            "low": 3.7743379209247747e-07
+          },
+          "coverage": {
+            "high": 1.0,
+            "low": 1.0
+          },
+          "mean_cost": {
+            "high": 1.842,
+            "low": 1.7648
+          }
+        },
+        "fixed": {
+          "abstention_rate": {
+            "high": 0.0,
+            "low": 0.0
+          },
+          "accuracy": {
+            "high": 0.9696,
+            "low": 0.9544
+          },
+          "brier_score": {
+            "high": 0.09001856818916014,
+            "low": 0.06011516210025195
+          },
+          "coverage": {
+            "high": 1.0,
+            "low": 1.0
+          },
+          "mean_cost": {
+            "high": 1.9352,
+            "low": 1.8555899999999999
+          }
+        },
+        "random": {
+          "abstention_rate": {
+            "high": 0.0228,
+            "low": 0.0128
+          },
+          "accuracy": {
+            "high": 0.9788,
+            "low": 0.966
+          },
+          "brier_score": {
+            "high": 0.03579941348655378,
+            "low": 0.020368423067424087
+          },
+          "coverage": {
+            "high": 0.9872,
+            "low": 0.9772
+          },
+          "mean_cost": {
+            "high": 2.7536,
+            "low": 2.65039
+          }
+        }
+      },
+      "paired": true,
+      "resamples": 2000,
+      "unit": "episode"
+    },
+    "episodes": 2500,
+    "generation_sigma_v": 0.01,
+    "inference_sigma_v": 0.01,
+    "internal_cost": 2,
+    "metrics": {
+      "eig": {
+        "abstention_rate": 0.0,
+        "accuracy": 0.9948,
+        "ambiguity_rate": 0.0,
+        "brier_score": 0.010242638615186856,
+        "by_hypothesis": {
+          "H0": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.996,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H1": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H2": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H3": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.978,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H4": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          }
+        },
+        "confident_error_rate": 0.0052,
+        "coverage": 1.0,
+        "episodes": 2500,
+        "error_rate": 0.0052,
+        "latency_p50_ms": 1.0011999984271824,
+        "latency_p95_ms": 1.7185699893161646,
+        "mean_cost": 2.424,
+        "mean_measurements": 1.4236,
+        "negative_readings": 0,
+        "selection_p50_ms": 0.007799972081556916,
+        "selection_p95_ms": 0.013599987141788006,
+        "selective_accuracy": 0.9948,
+        "shared_stop_p50_ms": 0.9981000039260834,
+        "shared_stop_p95_ms": 1.7102300102123977
+      },
+      "eig_cost": {
+        "abstention_rate": 0.0,
+        "accuracy": 0.9996,
+        "ambiguity_rate": 0.0,
+        "brier_score": 0.0007306209337462668,
+        "by_hypothesis": {
+          "H0": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H1": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H2": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H3": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.998,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H4": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          }
+        },
+        "confident_error_rate": 0.0004,
+        "coverage": 1.0,
+        "episodes": 2500,
+        "error_rate": 0.0004,
+        "latency_p50_ms": 0.9932000102708116,
+        "latency_p95_ms": 1.6750000067986548,
+        "mean_cost": 1.8028,
+        "mean_measurements": 1.4024,
+        "negative_readings": 0,
+        "selection_p50_ms": 0.007700000423938036,
+        "selection_p95_ms": 0.013399985618889332,
+        "selective_accuracy": 0.9996,
+        "shared_stop_p50_ms": 0.9889000211842358,
+        "shared_stop_p95_ms": 1.6698749968782067
+      },
+      "fixed": {
+        "abstention_rate": 0.0,
+        "accuracy": 0.9624,
+        "ambiguity_rate": 0.0,
+        "brier_score": 0.07414275646611942,
+        "by_hypothesis": {
+          "H0": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.944,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H1": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H2": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.998,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H3": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.87,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H4": {
+            "abstention_rate": 0.0,
+            "accuracy": 1.0,
+            "coverage": 1.0,
+            "episodes": 500
+          }
+        },
+        "confident_error_rate": 0.0376,
+        "coverage": 1.0,
+        "episodes": 2500,
+        "error_rate": 0.0376,
+        "latency_p50_ms": 1.001099997665733,
+        "latency_p95_ms": 1.7030499948305078,
+        "mean_cost": 1.8948,
+        "mean_measurements": 1.4504,
+        "negative_readings": 0,
+        "selection_p50_ms": 0.006799993570894003,
+        "selection_p95_ms": 0.011299998732283711,
+        "selective_accuracy": 0.9624,
+        "shared_stop_p50_ms": 0.9969999955501407,
+        "shared_stop_p95_ms": 1.6967250048764981
+      },
+      "random": {
+        "abstention_rate": 0.0176,
+        "accuracy": 0.9728,
+        "ambiguity_rate": 0.0176,
+        "brier_score": 0.027654707655838127,
+        "by_hypothesis": {
+          "H0": {
+            "abstention_rate": 0.042,
+            "accuracy": 0.948,
+            "coverage": 0.958,
+            "episodes": 500
+          },
+          "H1": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.998,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H2": {
+            "abstention_rate": 0.046,
+            "accuracy": 0.95,
+            "coverage": 0.954,
+            "episodes": 500
+          },
+          "H3": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.976,
+            "coverage": 1.0,
+            "episodes": 500
+          },
+          "H4": {
+            "abstention_rate": 0.0,
+            "accuracy": 0.992,
+            "coverage": 1.0,
+            "episodes": 500
+          }
+        },
+        "confident_error_rate": 0.0096,
+        "coverage": 0.9824,
+        "episodes": 2500,
+        "error_rate": 0.0096,
+        "latency_p50_ms": 1.0272999934386462,
+        "latency_p95_ms": 1.7417999915778637,
+        "mean_cost": 2.7016,
+        "mean_measurements": 1.7924,
+        "negative_readings": 0,
+        "selection_p50_ms": 0.04949999856762588,
+        "selection_p95_ms": 0.08769999840296805,
+        "selective_accuracy": 0.990228013029316,
+        "shared_stop_p50_ms": 1.007899991236627,
+        "shared_stop_p95_ms": 1.6846999933477491
+      }
+    },
+    "partition_index": 2,
+    "scenario": "primary",
+    "timing_s": {
+      "bootstrap": 0.7293929999868851,
+      "evaluation": 27.850029799999902,
+      "generation": 1.3002015000092797,
+      "total": 30.086309900012566
+    },
+    "tolerance": 0.05
+  },
+  "protocol_version": "1.1",
+  "shifts": {
+    "combined": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.10799999999999998,
+              "low": 0.050999999999999934
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.696025,
+              "low": 0.5529999999999999
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.10499999999999998,
+              "low": 0.04500000000000004
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": false
+            },
+            "savings": {
+              "high": 0.051000000000000156,
+              "low": -0.06000000000000005
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.131,
+              "low": 0.07399999999999995
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.804,
+              "low": 0.6449749999999999
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.829,
+              "low": 0.778
+            },
+            "brier_score": {
+              "high": 0.4424507000915758,
+              "low": 0.34130007849920696
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.483025,
+              "low": 2.416975
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.903,
+              "low": 0.863
+            },
+            "brier_score": {
+              "high": 0.2731477802314994,
+              "low": 0.19359154471159282
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.888,
+              "low": 1.76
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.833,
+              "low": 0.783
+            },
+            "brier_score": {
+              "high": 0.43128479734232933,
+              "low": 0.3328455606372481
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.885,
+              "low": 1.758
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.023,
+              "low": 0.008
+            },
+            "accuracy": {
+              "high": 0.8060249999999999,
+              "low": 0.754
+            },
+            "brier_score": {
+              "high": 0.4638521334144869,
+              "low": 0.3633105090373425
+            },
+            "coverage": {
+              "high": 0.992,
+              "low": 0.977
+            },
+            "mean_cost": {
+              "high": 2.630025,
+              "low": 2.468975
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 1000,
+      "generation_sigma_v": 0.03,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 2,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.804,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.3907068045591697,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.81,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.865,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.875,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.66,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.81,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.196,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.196,
+          "latency_p50_ms": 1.0079999919980764,
+          "latency_p95_ms": 1.6071399906650181,
+          "mean_cost": 2.451,
+          "mean_measurements": 1.445,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007800001185387373,
+          "selection_p95_ms": 0.01337999128736555,
+          "selective_accuracy": 0.804,
+          "shared_stop_p50_ms": 1.0032000136561692,
+          "shared_stop_p95_ms": 1.6028200101573016
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.883,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.23304295075421674,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.815,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.86,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.93,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.815,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.995,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.117,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.117,
+          "latency_p50_ms": 1.0082000226248056,
+          "latency_p95_ms": 1.6203000268433243,
+          "mean_cost": 1.825,
+          "mean_measurements": 1.441,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.013400014722719789,
+          "selective_accuracy": 0.883,
+          "shared_stop_p50_ms": 1.0040999914053828,
+          "shared_stop_p95_ms": 1.608800026588142
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.808,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.3820675380328322,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.76,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.775,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.8,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.72,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.985,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.192,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.192,
+          "latency_p50_ms": 0.9967999940272421,
+          "latency_p95_ms": 1.628029989660716,
+          "mean_cost": 1.822,
+          "mean_measurements": 1.415,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007000024197623134,
+          "selection_p95_ms": 0.011129997437819833,
+          "selective_accuracy": 0.808,
+          "shared_stop_p50_ms": 0.9936999995261431,
+          "shared_stop_p95_ms": 1.6217800002777947
+        },
+        "random": {
+          "abstention_rate": 0.015,
+          "accuracy": 0.78,
+          "ambiguity_rate": 0.012,
+          "brier_score": 0.41424301256242085,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.03,
+              "accuracy": 0.76,
+              "coverage": 0.97,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.005,
+              "accuracy": 0.75,
+              "coverage": 0.995,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.04,
+              "accuracy": 0.76,
+              "coverage": 0.96,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.805,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.825,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.205,
+          "coverage": 0.985,
+          "episodes": 1000,
+          "error_rate": 0.205,
+          "latency_p50_ms": 1.0349999938625842,
+          "latency_p95_ms": 1.7629000067245215,
+          "mean_cost": 2.55,
+          "mean_measurements": 1.721,
+          "negative_readings": 9,
+          "selection_p50_ms": 0.05080000846646726,
+          "selection_p95_ms": 0.08739999611862004,
+          "selective_accuracy": 0.7918781725888325,
+          "shared_stop_p50_ms": 1.0129000002052635,
+          "shared_stop_p95_ms": 1.7066000145860016
+        }
+      },
+      "partition_index": 5,
+      "scenario": "combined",
+      "timing_s": {
+        "bootstrap": 0.7165198000147939,
+        "evaluation": 11.123427500016987,
+        "generation": 0.5184314000071026,
+        "total": 12.528732600010699
+      },
+      "tolerance": 0.1
+    },
+    "noise": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.06502499999999992,
+              "low": 0.012975000000000013
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.6839999999999997,
+              "low": 0.5459749999999999
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.08200000000000007,
+              "low": 0.026000000000000023
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": false
+            },
+            "savings": {
+              "high": 0.07899999999999996,
+              "low": -0.028025000000000022
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.11499999999999999,
+              "low": 0.062000000000000055
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.9440000000000002,
+              "low": 0.7789750000000002
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.892,
+              "low": 0.85
+            },
+            "brier_score": {
+              "high": 0.29885276679879175,
+              "low": 0.21499504442042847
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.454,
+              "low": 2.387
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.928,
+              "low": 0.892
+            },
+            "brier_score": {
+              "high": 0.214384940967197,
+              "low": 0.14351359888888365
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.871025,
+              "low": 1.747975
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.8780249999999998,
+              "low": 0.834
+            },
+            "brier_score": {
+              "high": 0.3299501848053264,
+              "low": 0.24133301937747836
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.9,
+              "low": 1.774
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.023,
+              "low": 0.008
+            },
+            "accuracy": {
+              "high": 0.844,
+              "low": 0.798
+            },
+            "brier_score": {
+              "high": 0.3761926253918078,
+              "low": 0.2872191261226663
+            },
+            "coverage": {
+              "high": 0.992,
+              "low": 0.977
+            },
+            "mean_cost": {
+              "high": 2.7520249999999997,
+              "low": 2.59
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 1000,
+      "generation_sigma_v": 0.03,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 2,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.871,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.25699999389383316,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.865,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.94,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.87,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.815,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.865,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.129,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.129,
+          "latency_p50_ms": 0.9924000187311321,
+          "latency_p95_ms": 1.8441799795255045,
+          "mean_cost": 2.421,
+          "mean_measurements": 1.417,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007800001185387373,
+          "selection_p95_ms": 0.01409999094903469,
+          "selective_accuracy": 0.871,
+          "shared_stop_p50_ms": 0.9897000272758305,
+          "shared_stop_p95_ms": 1.8373200146015725
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.91,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.17857342828052974,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.815,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.925,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.895,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.92,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.995,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.09,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.09,
+          "latency_p50_ms": 0.9927000210154802,
+          "latency_p95_ms": 1.816719997441395,
+          "mean_cost": 1.81,
+          "mean_measurements": 1.429,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007599999662488699,
+          "selection_p95_ms": 0.013999990187585354,
+          "selective_accuracy": 0.91,
+          "shared_stop_p50_ms": 0.989099993603304,
+          "shared_stop_p95_ms": 1.8091000092681497
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.856,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.28593624965880143,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.84,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.81,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.87,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.765,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.995,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.144,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.144,
+          "latency_p50_ms": 0.989099993603304,
+          "latency_p95_ms": 1.787900022463873,
+          "mean_cost": 1.835,
+          "mean_measurements": 1.421,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.006699992809444666,
+          "selection_p95_ms": 0.01170000177808106,
+          "selective_accuracy": 0.856,
+          "shared_stop_p50_ms": 0.9847000183071941,
+          "shared_stop_p95_ms": 1.775300013832748
+        },
+        "random": {
+          "abstention_rate": 0.015,
+          "accuracy": 0.822,
+          "ambiguity_rate": 0.015,
+          "brier_score": 0.3304076064309977,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.035,
+              "accuracy": 0.77,
+              "coverage": 0.965,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.845,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.04,
+              "accuracy": 0.75,
+              "coverage": 0.96,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.845,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.9,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.163,
+          "coverage": 0.985,
+          "episodes": 1000,
+          "error_rate": 0.163,
+          "latency_p50_ms": 1.0256999812554568,
+          "latency_p95_ms": 1.865279983030632,
+          "mean_cost": 2.669,
+          "mean_measurements": 1.769,
+          "negative_readings": 11,
+          "selection_p50_ms": 0.049700000090524554,
+          "selection_p95_ms": 0.09202000219374894,
+          "selective_accuracy": 0.8345177664974619,
+          "shared_stop_p50_ms": 1.0056999744847417,
+          "shared_stop_p95_ms": 1.7820799956098186
+        }
+      },
+      "partition_index": 4,
+      "scenario": "noise",
+      "timing_s": {
+        "bootstrap": 0.49509759998181835,
+        "evaluation": 11.233356600016123,
+        "generation": 0.5426959999895189,
+        "total": 12.399937599984696
+      },
+      "tolerance": 0.05
+    },
+    "tolerance": {
+      "bootstrap": {
+        "eig_cost_comparisons": {
+          "eig": {
+            "accuracy_difference": {
+              "high": 0.07199999999999995,
+              "low": 0.038000000000000034
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.7290000000000001,
+              "low": 0.595
+            }
+          },
+          "fixed": {
+            "accuracy_difference": {
+              "high": 0.127,
+              "low": 0.08399999999999996
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 0.12702499999999986,
+              "low": 0.04800000000000004
+            }
+          },
+          "random": {
+            "accuracy_difference": {
+              "high": 0.08602499999999982,
+              "low": 0.051999999999999935
+            },
+            "development_claim_gate": {
+              "accuracy_difference_above_margin": true,
+              "note": "Development intervals are exploratory and are not confirmatory claims.",
+              "savings_lower_bound_positive": true
+            },
+            "savings": {
+              "high": 1.0110000000000001,
+              "low": 0.8499749999999999
+            }
+          }
+        },
+        "intervals": {
+          "eig": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.946,
+              "low": 0.915
+            },
+            "brier_score": {
+              "high": 0.1684562999919446,
+              "low": 0.10743917219758542
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 2.488,
+              "low": 2.427
+            }
+          },
+          "eig_cost": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.992,
+              "low": 0.977
+            },
+            "brier_score": {
+              "high": 0.04548233388287153,
+              "low": 0.015757296989463508
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.855025,
+              "low": 1.735975
+            }
+          },
+          "fixed": {
+            "abstention_rate": {
+              "high": 0.0,
+              "low": 0.0
+            },
+            "accuracy": {
+              "high": 0.899,
+              "low": 0.859
+            },
+            "brier_score": {
+              "high": 0.27989723088198804,
+              "low": 0.20045911739931915
+            },
+            "coverage": {
+              "high": 1.0,
+              "low": 1.0
+            },
+            "mean_cost": {
+              "high": 1.944,
+              "low": 1.821
+            }
+          },
+          "random": {
+            "abstention_rate": {
+              "high": 0.028,
+              "low": 0.011
+            },
+            "accuracy": {
+              "high": 0.932,
+              "low": 0.899
+            },
+            "brier_score": {
+              "high": 0.16810629337052704,
+              "low": 0.10926748419179885
+            },
+            "coverage": {
+              "high": 0.989,
+              "low": 0.972
+            },
+            "mean_cost": {
+              "high": 2.806,
+              "low": 2.64495
+            }
+          }
+        },
+        "paired": true,
+        "resamples": 2000,
+        "unit": "episode"
+      },
+      "episodes": 1000,
+      "generation_sigma_v": 0.01,
+      "inference_sigma_v": 0.01,
+      "internal_cost": 2,
+      "metrics": {
+        "eig": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.931,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.13694759466726555,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.955,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.95,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.97,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.805,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.975,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.069,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.069,
+          "latency_p50_ms": 1.0045499948319048,
+          "latency_p95_ms": 2.039750004769303,
+          "mean_cost": 2.457,
+          "mean_measurements": 1.456,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.014399993233382702,
+          "selective_accuracy": 0.931,
+          "shared_stop_p50_ms": 1.0014500003308058,
+          "shared_stop_p95_ms": 2.0331249907030724
+        },
+        "eig_cost": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.985,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.029790967603079657,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.99,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.975,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.97,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.99,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.015,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.015,
+          "latency_p50_ms": 1.0020000045187771,
+          "latency_p95_ms": 2.054319996386765,
+          "mean_cost": 1.795,
+          "mean_measurements": 1.405,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.007700000423938036,
+          "selection_p95_ms": 0.014400016516447067,
+          "selective_accuracy": 0.985,
+          "shared_stop_p50_ms": 0.9970999963115901,
+          "shared_stop_p95_ms": 2.052639995235946
+        },
+        "fixed": {
+          "abstention_rate": 0.0,
+          "accuracy": 0.88,
+          "ambiguity_rate": 0.0,
+          "brier_score": 0.2381787645184069,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.81,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.95,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.93,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.71,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 1.0,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.12,
+          "coverage": 1.0,
+          "episodes": 1000,
+          "error_rate": 0.12,
+          "latency_p50_ms": 1.0065499955089763,
+          "latency_p95_ms": 2.1034050383605054,
+          "mean_cost": 1.882,
+          "mean_measurements": 1.442,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.006799993570894003,
+          "selection_p95_ms": 0.012600008631125093,
+          "selective_accuracy": 0.88,
+          "shared_stop_p50_ms": 1.0020500048995018,
+          "shared_stop_p95_ms": 2.093045017682016
+        },
+        "random": {
+          "abstention_rate": 0.019,
+          "accuracy": 0.916,
+          "ambiguity_rate": 0.019,
+          "brier_score": 0.13797642229629503,
+          "by_hypothesis": {
+            "H0": {
+              "abstention_rate": 0.04,
+              "accuracy": 0.91,
+              "coverage": 0.96,
+              "episodes": 200
+            },
+            "H1": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.935,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H2": {
+              "abstention_rate": 0.055,
+              "accuracy": 0.9,
+              "coverage": 0.945,
+              "episodes": 200
+            },
+            "H3": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.875,
+              "coverage": 1.0,
+              "episodes": 200
+            },
+            "H4": {
+              "abstention_rate": 0.0,
+              "accuracy": 0.96,
+              "coverage": 1.0,
+              "episodes": 200
+            }
+          },
+          "confident_error_rate": 0.065,
+          "coverage": 0.981,
+          "episodes": 1000,
+          "error_rate": 0.065,
+          "latency_p50_ms": 1.0344000183977187,
+          "latency_p95_ms": 2.249205017869826,
+          "mean_cost": 2.728,
+          "mean_measurements": 1.804,
+          "negative_readings": 0,
+          "selection_p50_ms": 0.04919999628327787,
+          "selection_p95_ms": 0.10140001541003585,
+          "selective_accuracy": 0.9337410805300713,
+          "shared_stop_p50_ms": 1.0118499922100455,
+          "shared_stop_p95_ms": 2.200745002483017
+        }
+      },
+      "partition_index": 3,
+      "scenario": "tolerance",
+      "timing_s": {
+        "bootstrap": 0.44042430000263266,
+        "evaluation": 12.027662499982398,
+        "generation": 0.5422130000079051,
+        "total": 13.181592900014948
+      },
+      "tolerance": 0.1
+    }
+  }
+}
