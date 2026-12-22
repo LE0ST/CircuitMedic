@@ -570,7 +570,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(screen.getByTestId('guided-option-M05')).toHaveTextContent('0.500 bits / cr');
   });
 
-  it('renders Benchmark 503 pending state cleanly and supports HTTP 200 null selective_accuracy', async () => {
+  it('renders Benchmark 503 unavailable state cleanly and supports HTTP 200 null selective_accuracy', async () => {
     const { unmount } = render(
       <App
         client={new FixtureLabApiClient()}
@@ -580,7 +580,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     );
 
     expect(await screen.findByTestId('benchmark-unavailable')).toHaveTextContent(
-      /Results will appear after the evaluation is completed/i,
+      /Verified results are currently unavailable/i,
     );
     unmount();
 

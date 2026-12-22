@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type LabApiClient } from '../api/client';
 import type { BenchmarkResponse } from '../types/api';
-import { formatPercent } from '../utils/format';
+
+// Keep rare errors visible even when accuracy is close to 100%.
+const formatPercent = (value: number) => (value * 100).toFixed(2) + '%';
 
 export interface BenchmarkPanelProps {
   client: LabApiClient;
@@ -72,7 +74,7 @@ export function BenchmarkPanel({ client, connectionModeLabel }: BenchmarkPanelPr
               Comparing diagnostic strategies
             </h1>
             <p className="panel-lead" style={{ marginBottom: 0 }}>
-              How do different measurement strategies perform across hidden circuit faults when
+              How do different measurement strategies perform across simulated circuit faults when
               every probe costs credits?
             </p>
           </div>
@@ -103,9 +105,9 @@ export function BenchmarkPanel({ client, connectionModeLabel }: BenchmarkPanelPr
             !
           </div>
           <div>
-            <h2>Results will appear after the evaluation is completed</h2>
+            <h2>Verified results are currently unavailable</h2>
             <p>
-              No benchmark figures or charts are displayed before the locked evaluation finishes.
+              Refresh to try loading the verified simulation results again.
               Below is how each strategy chooses its next measurement.
             </p>
           </div>
@@ -204,7 +206,7 @@ export function BenchmarkPanel({ client, connectionModeLabel }: BenchmarkPanelPr
             <dt>Status</dt>
             <dd>
               {unavailableMessage
-                ? 'HTTP 503 BENCHMARK_UNAVAILABLE (pending locked evaluation)'
+                ? 'HTTP 503 BENCHMARK_UNAVAILABLE'
                 : data
                   ? `HTTP 200 (${data.protocol_version})`
                   : errorMessage
