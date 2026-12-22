@@ -42,6 +42,231 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function makeSeededRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function makeNoise1D(size: number, seed: number): (x: number) => number {
+  const rng = makeSeededRng(seed);
+  const vals = new Float32Array(size);
+  for (let i = 0; i < size; i += 1) {
+    vals[i] = rng();
+  }
+  return (x: number) => {
+    const xi = ((Math.floor(x) % size) + size) % size;
+    const x1 = (xi + 1) % size;
+    const f = x - Math.floor(x);
+    const u = f * f * (3 - 2 * f);
+    return vals[xi] * (1 - u) + vals[x1] * u;
+  };
+}
+
+export interface BenchSurfaceTextures {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+/**
+ * Natural pale matte birch/maple benchtop (5 irregular stave widths, feathered seams, calm grain).
+ */
+export function createWoodBenchTextures(): BenchSurfaceTextures {
+  const w = 512;
+  const h = 512;
+  const [albedoCanvas, ctx] = makeCanvas(w, h);
+  const [roughCanvas, rCtx] = makeCanvas(w, h);
+
+  const rng = makeSeededRng(20261222);
+  const img = ctx.createImageData(w, h);
+  const rImg = rCtx.createImageData(w, h);
+
+  // 5 irregular stave widths summing to 512px
+  const widths = [89, 123, 81, 116, 103];
+  const starts: number[] = [];
+  let acc = 0;
+  for (const sw of widths) {
+    starts.push(acc);
+    acc += sw;
+  }
+  const staves = widths.map(() => ({
+    hueShift: (rng() - 0.5) * 8.0,
+    phaseY: rng() * 18.0,
+    phaseX: rng() * 24.0,
+    ringScale: 0.14 + rng() * 0.08,
+    grainAmp: 0.72 + rng() * 0.38,
+  }));
+
+  const noiseA = makeNoise1D(128, 101);
+  const noiseB = makeNoise1D(256, 202);
+  const colNoise = makeNoise1D(128, 303);
+
+  for (let y = 0; y < h; y += 1) {
+    let sIdx = staves.length - 1;
+    for (let i = 0; i < staves.length; i += 1) {
+      if (y < starts[i] + widths[i]) {
+        sIdx = i;
+        break;
+      }
+    }
+    const localY = y - starts[sIdx];
+    const staveH = widths[sIdx];
+    const st = staves[sIdx];
+    const distSeam = Math.min(localY, staveH - 1 - localY);
+    const seamFactor = distSeam < 3 ? Math.pow((3 - distSeam) / 3, 2) : 0;
+
+    for (let x = 0; x < w; x += 1) {
+      const tx = (x / w) * Math.PI * 2;
+      const warp =
+        Math.sin(tx * 2 + st.phaseX) * 2.8 +
+        Math.sin(tx * 5 + st.phaseX * 1.4) * 1.1 +
+        (colNoise(x * 0.08 + st.phaseX) - 0.5) * 2.0;
+      const wy = localY + st.phaseY + warp * 0.6;
+      const ring = Math.abs(Math.sin(wy * st.ringScale + Math.sin(tx + st.phaseX) * 0.55));
+      const fiber =
+        (noiseA(wy * 1.4 + Math.sin(tx * 2) * 0.6) - 0.5) * 0.6 +
+        (noiseB(wy * 3.1 + Math.cos(tx * 3) * 0.4) - 0.5) * 0.4;
+      const grain = (ring * 0.52 - 0.26) * 11.0 * st.grainAmp + fiber * 9.5;
+      const k = 1 - seamFactor * 0.11;
+
+      const idx = (y * w + x) * 4;
+      img.data[idx] = Math.max(0, Math.min(255, Math.round((210 + st.hueShift + grain * 0.94) * k)));
+      img.data[idx + 1] = Math.max(0, Math.min(255, Math.round((191 + st.hueShift * 0.9 + grain * 0.86) * k)));
+      img.data[idx + 2] = Math.max(0, Math.min(255, Math.round((161 + st.hueShift * 0.72 + grain * 0.72) * k)));
+      img.data[idx + 3] = 255;
+
+      const roughVal = Math.max(0.79, Math.min(0.93, 0.83 - ring * 0.02 + Math.abs(fiber) * 0.05 + seamFactor * 0.08));
+      const rByte = Math.round(roughVal * 255);
+      rImg.data[idx] = rByte;
+      rImg.data[idx + 1] = rByte;
+      rImg.data[idx + 2] = rByte;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1.45, 1.25);
+  map.anisotropy = 4;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(1.45, 1.25);
+  roughnessMap.anisotropy = 2;
+
+  return {
+    map,
+    roughnessMap,
+    dispose: () => {
+      map.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+/**
+ * Matte phenolic / anti-static graphite benchtop for Dark mode.
+ */
+export function createGraphiteBenchTextures(): BenchSurfaceTextures {
+  const w = 512;
+  const h = 512;
+  const [albedoCanvas, ctx] = makeCanvas(w, h);
+  const [roughCanvas, rCtx] = makeCanvas(w, h);
+  const rng = makeSeededRng(88442211);
+  const img = ctx.createImageData(w, h);
+  const rImg = rCtx.createImageData(w, h);
+
+  for (let y = 0; y < h; y += 1) {
+    const waveY = Math.sin(y * 0.42) * 0.6;
+    for (let x = 0; x < w; x += 1) {
+      const wave = (Math.sin(x * 0.36) * 0.35 + waveY) * 0.5;
+      const micro = (rng() - 0.5) * 6.5;
+      const speck = rng() > 0.986 ? 7.5 : 0;
+      const idx = (y * w + x) * 4;
+      img.data[idx] = Math.max(10, Math.min(52, Math.round(24 + micro * 0.65 + speck + wave)));
+      img.data[idx + 1] = Math.max(14, Math.min(58, Math.round(31 + micro * 0.72 + speck + wave)));
+      img.data[idx + 2] = Math.max(14, Math.min(57, Math.round(30 + micro * 0.72 + speck + wave)));
+      img.data[idx + 3] = 255;
+
+      const roughVal = Math.max(0.84, Math.min(0.95, 0.89 + (rng() - 0.5) * 0.05));
+      const rByte = Math.round(roughVal * 255);
+      rImg.data[idx] = rByte;
+      rImg.data[idx + 1] = rByte;
+      rImg.data[idx + 2] = rByte;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2.0, 1.5);
+  map.anisotropy = 4;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2.0, 1.5);
+  roughnessMap.anisotropy = 2;
+
+  return {
+    map,
+    roughnessMap,
+    dispose: () => {
+      map.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+/**
+ * Two-stage grounded contact shadow right beneath the ESD cutting mat (zero floating edge).
+ */
+export function createMatContactShadowTexture(theme: ResolvedTheme = 'light'): THREE.CanvasTexture {
+  const w = 512;
+  const h = 320;
+  const [canvas, ctx] = makeCanvas(w, h);
+  ctx.clearRect(0, 0, w, h);
+
+  const isDark = theme === 'dark';
+  const padX = 28;
+  const padY = 24;
+  const rw = w - padX * 2;
+  const rh = h - padY * 2;
+
+  // Soft outer penumbra
+  ctx.save();
+  ctx.filter = 'blur(12px)';
+  ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(26, 22, 16, 0.28)';
+  ctx.fillRect(padX - 4, padY - 2, rw + 8, rh + 6);
+  ctx.restore();
+
+  // Tight darker contact occlusion hugging the exact mat perimeter
+  ctx.save();
+  ctx.filter = 'blur(3px)';
+  ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(20, 18, 12, 0.48)';
+  ctx.fillRect(padX + 2, padY + 2, rw - 4, rh - 3);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createCuttingMatTexture(theme: ResolvedTheme = 'light'): THREE.CanvasTexture {
   const w = 1024;
   const h = 640;

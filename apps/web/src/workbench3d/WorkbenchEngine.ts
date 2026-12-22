@@ -18,7 +18,13 @@ import {
   type Workbench3DMetrics,
   type Workbench3DSnapshot,
 } from './sceneTypes';
-import { createCuttingMatTexture } from './textures';
+import {
+  createCuttingMatTexture,
+  createGraphiteBenchTextures,
+  createMatContactShadowTexture,
+  createWoodBenchTextures,
+  type BenchSurfaceTextures,
+} from './textures';
 
 declare global {
   interface Window {
@@ -63,7 +69,7 @@ interface ThemePalette {
 const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
   light: {
     bg: new THREE.Color(0xdad4c8),
-    desk: new THREE.Color(0xddd6c9),
+    desk: new THREE.Color(0xd0c2ab),
     hemiSky: new THREE.Color(0xf6f9fc),
     hemiGround: new THREE.Color(0xbab3a4),
     hemiIntensity: 0.96,
@@ -72,13 +78,13 @@ const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
     fillColor: new THREE.Color(0xd7e7f5),
     fillIntensity: 0.44,
     envIntensity: 0.5,
-    deskEnvMapIntensity: 0.45,
+    deskEnvMapIntensity: 0.22,
     fogNear: 22,
     fogFar: 44,
   },
   dark: {
     bg: new THREE.Color(0x0d1312),
-    desk: new THREE.Color(0x0b1110),
+    desk: new THREE.Color(0x181f1e),
     hemiSky: new THREE.Color(0x6e8c93),
     hemiGround: new THREE.Color(0x101817),
     hemiIntensity: 0.54,
@@ -87,9 +93,9 @@ const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
     fillColor: new THREE.Color(0x4b7888),
     fillIntensity: 0.38,
     envIntensity: 0.32,
-    deskEnvMapIntensity: 0.12,
-    fogNear: 14,
-    fogFar: 29,
+    deskEnvMapIntensity: 0.14,
+    fogNear: 16,
+    fogFar: 32,
   },
 };
 
@@ -165,10 +171,10 @@ const QUALITY_PROFILES: Record<ResolvedGraphicsQuality, QualityProfileConfig> = 
     shadows: false,
     shadowMapSize: 512,
     ibl: false,
-    fillLight: false,
+    fillLight: true,
     idlePulseMs: 0,
-    hemiBoost: 0.28,
-    keyBoost: 0.25,
+    hemiBoost: 0.36,
+    keyBoost: 0.34,
   },
 };
 
@@ -195,6 +201,13 @@ export class WorkbenchEngine {
   private readonly envRT: THREE.WebGLRenderTarget;
   private readonly matTextureLight: THREE.CanvasTexture;
   private readonly matTextureDark: THREE.CanvasTexture;
+  private readonly woodBenchTextures: BenchSurfaceTextures;
+  private readonly graphiteBenchTextures: BenchSurfaceTextures;
+  private readonly matShadowTexLight: THREE.CanvasTexture;
+  private readonly matShadowTexDark: THREE.CanvasTexture;
+  private readonly matShadowGeo: THREE.PlaneGeometry;
+  private readonly matShadowMat: THREE.MeshBasicMaterial;
+  private readonly matContactShadow: THREE.Mesh;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly fillLight: THREE.DirectionalLight;
@@ -340,7 +353,10 @@ export class WorkbenchEngine {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 4.0;
-    this.controls.maxDistance = 24.0;
+    this.controls.maxDistance = this.computeMaxDistanceForAspect(
+      this.getVisibleAspect(width, height),
+      startCam.pos.distanceTo(startCam.target),
+    );
     this.controls.minPolarAngle = 0.22;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.14;
     this.controls.minAzimuthAngle = -0.95;
@@ -378,20 +394,40 @@ export class WorkbenchEngine {
     this.fillLight.position.set(-6, 4.5, -3);
     this.scene.add(this.fillLight);
 
-    // Drafting desk + ESD anti-static cutting mat (both light/dark textures cached)
+    // Drafting desk (single PlaneGeometry — minimal draw calls) + two-stage mat contact shadow
+    this.woodBenchTextures = createWoodBenchTextures();
+    this.graphiteBenchTextures = createGraphiteBenchTextures();
     this.deskGeo = new THREE.PlaneGeometry(42, 28);
+    const initialBenchTex =
+      this.appliedTheme === 'dark' ? this.graphiteBenchTextures : this.woodBenchTextures;
     this.deskMat = new THREE.MeshStandardMaterial({
-      color: initialPalette.desk.clone(),
-      roughness: 0.9,
-      metalness: 0.0,
+      color: 0xffffff,
+      map: initialBenchTex.map,
+      roughnessMap: initialBenchTex.roughnessMap,
+      roughness: 1.0,
+      metalness: this.appliedTheme === 'dark' ? 0.08 : 0.0,
       envMapIntensity: initialPalette.deskEnvMapIntensity,
     });
     const desk = new THREE.Mesh(this.deskGeo, this.deskMat);
     desk.rotation.x = -Math.PI / 2;
-    desk.position.y = -0.025;
+    desk.position.y = -0.036;
     desk.receiveShadow = this.shadowsEnabled;
     this.desk = desk;
     this.scene.add(this.desk);
+
+    this.matShadowTexLight = createMatContactShadowTexture('light');
+    this.matShadowTexDark = createMatContactShadowTexture('dark');
+    this.matShadowGeo = new THREE.PlaneGeometry(13.05, 7.98);
+    this.matShadowMat = new THREE.MeshBasicMaterial({
+      map: this.appliedTheme === 'dark' ? this.matShadowTexDark : this.matShadowTexLight,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.matContactShadow = new THREE.Mesh(this.matShadowGeo, this.matShadowMat);
+    this.matContactShadow.rotation.x = -Math.PI / 2;
+    this.matContactShadow.position.set(0.15, -0.03, 0.14);
+    this.matContactShadow.renderOrder = -1;
+    this.scene.add(this.matContactShadow);
 
     this.matTextureLight = createCuttingMatTexture('light');
     this.matTextureDark = createCuttingMatTexture('dark');
@@ -445,6 +481,13 @@ export class WorkbenchEngine {
     this.resizeObserver.observe(container);
 
     this.requestRender();
+  }
+
+  private computeMaxDistanceForAspect(aspect: number, startDist: number): number {
+    if (aspect >= 0.9) {
+      return 16.5;
+    }
+    return Math.max(22.0, Math.ceil(startDist * 1.15));
   }
 
   private getVisibleAspect(width: number, height: number): number {
@@ -546,6 +589,29 @@ export class WorkbenchEngine {
     }
 
     this.pcb.setEffectsEnabled?.(!this.effectsDisabled);
+    const isPerf = target === 'performance';
+    this.pcb.setPerformanceCompensation?.(isPerf);
+    this.dmm.setThemeStyle?.(this.appliedTheme, isPerf);
+    this.matContactShadow.visible = !isPerf;
+
+    if (isPerf) {
+      this.deskMat.map = null;
+      this.deskMat.roughnessMap = null;
+      this.deskMat.color.copy(THEME_PALETTES[this.appliedTheme].desk);
+      this.deskMat.roughness = 0.9;
+      this.deskMat.metalness = 0.0;
+      this.deskMat.envMapIntensity = 0.0;
+    } else {
+      const tex =
+        this.appliedTheme === 'dark' ? this.graphiteBenchTextures : this.woodBenchTextures;
+      this.deskMat.color.setHex(0xffffff);
+      this.deskMat.map = tex.map;
+      this.deskMat.roughnessMap = tex.roughnessMap;
+      this.deskMat.roughness = 1.0;
+      this.deskMat.metalness = this.appliedTheme === 'dark' ? 0.08 : 0.0;
+      this.deskMat.envMapIntensity = THEME_PALETTES[this.appliedTheme].deskEnvMapIntensity;
+    }
+    this.deskMat.needsUpdate = true;
 
     if (notify && target !== prevResolved) {
       this.callbacks.onResolvedQualityChange?.(target);
@@ -585,8 +651,20 @@ export class WorkbenchEngine {
     // Active / Compare view: fit full PCB + DMM LCD bounding box with ~10-12% margin across all widths.
     const distH = (BENCH_HALF_W * margin) / tanHalfHReal;
     const distV = (BENCH_HALF_H * margin) / tanHalfV;
-    const dist = THREE.MathUtils.clamp(Math.max(distH, distV) + BENCH_FRONT_DEPTH_PAD, 9.8, 22.0);
+    const maxDistClamp = aspect < 0.9 ? 33.0 : 16.0;
+    const dist = THREE.MathUtils.clamp(
+      Math.max(distH, distV) + BENCH_FRONT_DEPTH_PAD,
+      9.8,
+      maxDistClamp,
+    );
     const target = CAMERA_ACTIVE_TARGET.clone();
+    if (aspect < 0.9) {
+      target.x = 0.02;
+      target.z = CAMERA_ACTIVE_TARGET.z + 0.32;
+    }
+    if (this.controls) {
+      this.controls.maxDistance = this.computeMaxDistanceForAspect(aspect, dist);
+    }
     return {
       pos: target.clone().addScaledVector(CAMERA_ACTIVE_DIR, dist),
       target,
@@ -603,6 +681,24 @@ export class WorkbenchEngine {
       this.matMat.map = nextMap;
       this.matMat.needsUpdate = true;
     }
+    const nextMatShadow =
+      nextTheme === 'dark' ? this.matShadowTexDark : this.matShadowTexLight;
+    if (this.matShadowMat.map !== nextMatShadow) {
+      this.matShadowMat.map = nextMatShadow;
+      this.matShadowMat.needsUpdate = true;
+    }
+    const isPerf = this.resolvedQuality === 'performance';
+    this.dmm.setThemeStyle?.(nextTheme, isPerf);
+    if (!isPerf) {
+      const benchTex =
+        nextTheme === 'dark' ? this.graphiteBenchTextures : this.woodBenchTextures;
+      this.deskMat.color.setHex(0xffffff);
+      this.deskMat.map = benchTex.map;
+      this.deskMat.roughnessMap = benchTex.roughnessMap;
+      this.deskMat.roughness = 1.0;
+      this.deskMat.metalness = nextTheme === 'dark' ? 0.08 : 0.0;
+      this.deskMat.needsUpdate = true;
+    }
 
     const p = THEME_PALETTES[nextTheme];
     const lights = this.getTargetLightIntensities(nextTheme);
@@ -612,7 +708,11 @@ export class WorkbenchEngine {
       this.fog.color.copy(p.bg);
       this.fog.near = p.fogNear;
       this.fog.far = p.fogFar;
-      this.deskMat.color.copy(p.desk);
+      if (this.resolvedQuality === 'performance') {
+        this.deskMat.color.copy(p.desk);
+      } else {
+        this.deskMat.color.setHex(0xffffff);
+      }
       this.deskMat.envMapIntensity = p.deskEnvMapIntensity;
       this.hemiLight.color.copy(p.hemiSky);
       this.hemiLight.groundColor.copy(p.hemiGround);
@@ -660,7 +760,11 @@ export class WorkbenchEngine {
     this.fog.color.copy(bg);
     this.fog.near = THREE.MathUtils.lerp(a.fromFogNear, p.fogNear, e);
     this.fog.far = THREE.MathUtils.lerp(a.fromFogFar, p.fogFar, e);
-    this.deskMat.color.lerpColors(a.fromDesk, p.desk, e);
+    if (this.resolvedQuality === 'performance') {
+      this.deskMat.color.lerpColors(a.fromDesk, p.desk, e);
+    } else {
+      this.deskMat.color.setHex(0xffffff);
+    }
     this.deskMat.envMapIntensity = THREE.MathUtils.lerp(a.fromDeskEnvInt, p.deskEnvMapIntensity, e);
     this.hemiLight.color.lerpColors(a.fromHemiSky, p.hemiSky, e);
     this.hemiLight.groundColor.lerpColors(a.fromHemiGround, p.hemiGround, e);
@@ -1560,6 +1664,12 @@ export class WorkbenchEngine {
     this.dmm.dispose();
     this.deskGeo.dispose();
     this.deskMat.dispose();
+    this.woodBenchTextures.dispose();
+    this.graphiteBenchTextures.dispose();
+    this.matShadowGeo.dispose();
+    this.matShadowMat.dispose();
+    this.matShadowTexLight.dispose();
+    this.matShadowTexDark.dispose();
     this.matGeo.dispose();
     this.matMat.dispose();
     this.matTextureLight.dispose();
