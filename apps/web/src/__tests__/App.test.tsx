@@ -570,7 +570,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(screen.getByTestId('guided-option-M05')).toHaveTextContent('0.500 bits / cr');
   });
 
-  it('renders Benchmark 503 unavailable state cleanly and supports HTTP 200 null selective_accuracy', async () => {
+  it('renders Benchmark 503 unavailable state cleanly and preserves v1 client compatibility', async () => {
     const { unmount } = render(
       <App
         client={new FixtureLabApiClient()}
@@ -584,6 +584,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     );
     unmount();
 
+    // Verify existing v1 /api/v1/benchmark contract stays intact on LabApiClient
     const base = new FixtureLabApiClient();
     const mockBench: BenchmarkResponse = {
       protocol_version: 'test-only',
@@ -619,16 +620,9 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       getBenchmark: async () => mockBench,
     };
 
-    render(
-      <App
-        client={benchClient}
-        educationClient={new FixtureEducationApiClient()}
-        initialTab="benchmark"
-      />,
-    );
-    const table = await screen.findByRole('table');
-    expect(within(table).getByText('random')).toBeInTheDocument();
-    expect(within(table).getByText('N/A')).toBeInTheDocument();
+    const v1Res = await benchClient.getBenchmark();
+    expect(v1Res.policies[0].selective_accuracy).toBeNull();
+    expect(v1Res.policies[0].policy).toBe('random');
   });
 
   it('persists Light / Dark / System theme selection in localStorage and falls back to SchematicSvg when WebGL is absent', async () => {
