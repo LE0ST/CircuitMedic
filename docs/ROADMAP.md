@@ -5,3 +5,7 @@ Cut sponsor, conformal, generative tutor, ML/OOD, deployment, animations, dashbo
 
 ## M4 • Freeze B CLOSED • 2026-12-20T17:49:36-05:00 PET
 Leonardo accepted GO WITH OBSERVATIONS for scientific commit 86711c4. Calibration complete. Sample reductions and all retuning are excluded. Final evaluation is blocked pending a separate explicit authorization. See FREEZE_B.md for the frozen command, scope and failure procedure. Leave the benchmark API unavailable.
+
+## 3D-3C.5 / M5 release candidate - 2026-12-21 PET
+Local merge cfa4a48 contains approved frontend 7326cf5 and Education API. Technical GO pending Leonardo acceptance. Python 103/103, Vitest 62/62 serial, typecheck, production build and Chromium flows passed. See AGENT_LOG for timeouts under load, synthetic CM-03 check and bundle warning. Freeze B stays CLOSED on 86711c4. Final evaluation remains unauthorized.
+Optional P1 only after approval: improve realism of the 3D workbench surface and review the maximum camera zoom-out distance. Neither change is part of this candidate.
