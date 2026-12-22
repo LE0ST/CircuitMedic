@@ -58,6 +58,7 @@ export interface Workbench3DProps {
   theme?: ResolvedTheme;
   isHidden?: boolean;
   rightInsetPx?: number;
+  transitionDurationMs?: number;
   graphicsQuality?: GraphicsQuality;
   reduceMotion?: boolean;
   disableVisualEffects?: boolean;
@@ -85,6 +86,7 @@ export function Workbench3D({
   theme = 'light',
   isHidden = false,
   rightInsetPx = 0,
+  transitionDurationMs,
   graphicsQuality = 'auto',
   reduceMotion = false,
   disableVisualEffects = false,
@@ -131,6 +133,7 @@ export function Workbench3D({
     theme,
     isHidden,
     rightInsetPx,
+    transitionDurationMs,
     graphicsQuality,
     disableVisualEffects,
   });
@@ -151,6 +154,7 @@ export function Workbench3D({
     theme,
     isHidden,
     rightInsetPx,
+    transitionDurationMs,
     graphicsQuality,
     disableVisualEffects,
   };
@@ -239,6 +243,7 @@ export function Workbench3D({
       theme,
       isHidden,
       rightInsetPx,
+      transitionDurationMs,
       graphicsQuality,
       disableVisualEffects,
     });
@@ -259,6 +264,7 @@ export function Workbench3D({
     theme,
     isHidden,
     rightInsetPx,
+    transitionDurationMs,
     graphicsQuality,
     disableVisualEffects,
   ]);

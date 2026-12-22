@@ -168,6 +168,7 @@ export interface Workbench3DSnapshot {
   theme?: ResolvedTheme;
   isHidden?: boolean;
   rightInsetPx?: number;
+  transitionDurationMs?: number;
   graphicsQuality?: GraphicsQuality;
   disableVisualEffects?: boolean;
 }
@@ -185,6 +186,19 @@ export interface Workbench3DMetrics {
   bufferHeight: number;
   shadowsEnabled: boolean;
   idleRenderActive: boolean;
+  timestampMs?: number;
+  containerWidth?: number;
+  containerHeight?: number;
+  aspectRatio?: number;
+  cameraPos?: [number, number, number];
+  cameraTarget?: [number, number, number];
+  cameraZoom?: number;
+  rightInsetPx?: number;
+  targetRightInsetPx?: number;
+  probePos?: [number, number, number];
+  shadowUpdateCount?: number;
+  pendingRafCount?: number;
+  maxConcurrentRaf?: number;
 }
 
 export function isDiagnosableComponentId(id: InspectablePartId): id is DiagnosableComponentId {

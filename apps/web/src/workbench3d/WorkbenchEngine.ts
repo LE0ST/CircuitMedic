@@ -55,6 +55,9 @@ interface ThemePalette {
   fillColor: THREE.Color;
   fillIntensity: number;
   envIntensity: number;
+  deskEnvMapIntensity: number;
+  fogNear: number;
+  fogFar: number;
 }
 
 const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
@@ -69,20 +72,61 @@ const THEME_PALETTES: Record<ResolvedTheme, ThemePalette> = {
     fillColor: new THREE.Color(0xd7e7f5),
     fillIntensity: 0.44,
     envIntensity: 0.5,
+    deskEnvMapIntensity: 0.45,
+    fogNear: 22,
+    fogFar: 44,
   },
   dark: {
-    bg: new THREE.Color(0x111716),
-    desk: new THREE.Color(0x141b1a),
-    hemiSky: new THREE.Color(0x9bb7be),
-    hemiGround: new THREE.Color(0x1e2826),
-    hemiIntensity: 0.68,
-    keyColor: new THREE.Color(0xf4efe4),
-    keyIntensity: 1.28,
-    fillColor: new THREE.Color(0x5d8d9e),
-    fillIntensity: 0.52,
-    envIntensity: 0.42,
+    bg: new THREE.Color(0x0d1312),
+    desk: new THREE.Color(0x0b1110),
+    hemiSky: new THREE.Color(0x6e8c93),
+    hemiGround: new THREE.Color(0x101817),
+    hemiIntensity: 0.54,
+    keyColor: new THREE.Color(0xeef2ee),
+    keyIntensity: 1.15,
+    fillColor: new THREE.Color(0x4b7888),
+    fillIntensity: 0.38,
+    envIntensity: 0.32,
+    deskEnvMapIntensity: 0.12,
+    fogNear: 14,
+    fogFar: 29,
   },
 };
+
+interface CameraTransitionAnim {
+  startMs: number;
+  durationMs: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+  fromInset: number;
+  toInset: number;
+}
+
+interface ThemeTransitionAnim {
+  startMs: number;
+  durationMs: number;
+  fromBg: THREE.Color;
+  fromDesk: THREE.Color;
+  fromHemiSky: THREE.Color;
+  fromHemiGround: THREE.Color;
+  fromHemiInt: number;
+  fromKeyColor: THREE.Color;
+  fromKeyInt: number;
+  fromFillColor: THREE.Color;
+  fromFillInt: number;
+  fromEnvInt: number;
+  fromDeskEnvInt: number;
+  fromFogNear: number;
+  fromFogFar: number;
+  targetTheme: ResolvedTheme;
+}
+
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 3);
+}
 
 interface QualityProfileConfig {
   maxDpr: number;
@@ -172,14 +216,17 @@ export class WorkbenchEngine {
   private snapshot: Workbench3DSnapshot;
   private disposed = false;
   private rafId: number | null = null;
+  private pendingRafCount = 0;
+  private maxConcurrentRaf = 0;
+  private shadowUpdateCount = 0;
   private isTicking = false;
   private idlePulseTimer: number | null = null;
   private lastSize = { width: 0, height: 0 };
   private lastTime = performance.now();
   private animClock = 0;
 
-  private camGoalPos: THREE.Vector3 | null = null;
-  private camGoalTarget: THREE.Vector3 | null = null;
+  private camAnim: CameraTransitionAnim | null = null;
+  private themeAnim: ThemeTransitionAnim | null = null;
   private currentRightInsetPx = 0;
   private targetRightInsetPx = 0;
   private probePos = PROBE_REST_POS.clone();
@@ -267,7 +314,11 @@ export class WorkbenchEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = initialPalette.bg.clone();
-    this.fog = new THREE.Fog(initialPalette.bg.getHex(), 28, 52);
+    this.fog = new THREE.Fog(
+      initialPalette.bg.getHex(),
+      initialPalette.fogNear,
+      initialPalette.fogFar,
+    );
     this.scene.fog = this.fog;
 
     // Offline studio lighting via RoomEnvironment (zero CDN HDR downloads)
@@ -333,6 +384,7 @@ export class WorkbenchEngine {
       color: initialPalette.desk.clone(),
       roughness: 0.9,
       metalness: 0.0,
+      envMapIntensity: initialPalette.deskEnvMapIntensity,
     });
     const desk = new THREE.Mesh(this.deskGeo, this.deskMat);
     desk.rotation.x = -Math.PI / 2;
@@ -482,11 +534,15 @@ export class WorkbenchEngine {
     this.fillLight.visible = profile.fillLight;
 
     if (this.themeSettled) {
+      const p = THEME_PALETTES[this.appliedTheme];
       const targetLights = this.getTargetLightIntensities(this.appliedTheme);
       this.hemiLight.intensity = targetLights.hemi;
       this.keyLight.intensity = targetLights.key;
       this.fillLight.intensity = targetLights.fill;
       this.scene.environmentIntensity = targetLights.env;
+      this.deskMat.envMapIntensity = p.deskEnvMapIntensity;
+      this.fog.near = p.fogNear;
+      this.fog.far = p.fogFar;
     }
 
     this.pcb.setEffectsEnabled?.(!this.effectsDisabled);
@@ -548,12 +604,16 @@ export class WorkbenchEngine {
       this.matMat.needsUpdate = true;
     }
 
+    const p = THEME_PALETTES[nextTheme];
+    const lights = this.getTargetLightIntensities(nextTheme);
+
     if (instant) {
-      const p = THEME_PALETTES[nextTheme];
-      const lights = this.getTargetLightIntensities(nextTheme);
       (this.scene.background as THREE.Color).copy(p.bg);
       this.fog.color.copy(p.bg);
+      this.fog.near = p.fogNear;
+      this.fog.far = p.fogFar;
       this.deskMat.color.copy(p.desk);
+      this.deskMat.envMapIntensity = p.deskEnvMapIntensity;
       this.hemiLight.color.copy(p.hemiSky);
       this.hemiLight.groundColor.copy(p.hemiGround);
       this.hemiLight.intensity = lights.hemi;
@@ -562,42 +622,57 @@ export class WorkbenchEngine {
       this.fillLight.color.copy(p.fillColor);
       this.fillLight.intensity = lights.fill;
       this.scene.environmentIntensity = lights.env;
+      this.themeAnim = null;
       this.themeSettled = true;
     } else {
+      this.themeAnim = {
+        startMs: performance.now(),
+        durationMs: 220,
+        fromBg: (this.scene.background as THREE.Color).clone(),
+        fromDesk: this.deskMat.color.clone(),
+        fromHemiSky: this.hemiLight.color.clone(),
+        fromHemiGround: this.hemiLight.groundColor.clone(),
+        fromHemiInt: this.hemiLight.intensity,
+        fromKeyColor: this.keyLight.color.clone(),
+        fromKeyInt: this.keyLight.intensity,
+        fromFillColor: this.fillLight.color.clone(),
+        fromFillInt: this.fillLight.intensity,
+        fromEnvInt: this.scene.environmentIntensity,
+        fromDeskEnvInt: this.deskMat.envMapIntensity,
+        fromFogNear: this.fog.near,
+        fromFogFar: this.fog.far,
+        targetTheme: nextTheme,
+      };
       this.themeSettled = false;
     }
   }
 
-  private stepThemeLerp(dt: number): boolean {
-    if (this.themeSettled) return false;
-    const p = THEME_PALETTES[this.appliedTheme];
-    const lights = this.getTargetLightIntensities(this.appliedTheme);
-    const k = Math.min(1, dt * 9.5);
-    const bg = this.scene.background as THREE.Color;
-    bg.lerp(p.bg, k);
-    this.fog.color.copy(bg);
-    this.deskMat.color.lerp(p.desk, k);
-    this.hemiLight.color.lerp(p.hemiSky, k);
-    this.hemiLight.groundColor.lerp(p.hemiGround, k);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, lights.hemi, k);
-    this.keyLight.color.lerp(p.keyColor, k);
-    this.keyLight.intensity = THREE.MathUtils.lerp(this.keyLight.intensity, lights.key, k);
-    this.fillLight.color.lerp(p.fillColor, k);
-    this.fillLight.intensity = THREE.MathUtils.lerp(this.fillLight.intensity, lights.fill, k);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(
-      this.scene.environmentIntensity,
-      lights.env,
-      k,
-    );
+  private stepThemeLerp(nowMs: number): boolean {
+    if (this.themeSettled || !this.themeAnim) return false;
+    const a = this.themeAnim;
+    const p = THEME_PALETTES[a.targetTheme];
+    const lights = this.getTargetLightIntensities(a.targetTheme);
+    const u = Math.min(1, Math.max(0, (nowMs - a.startMs) / a.durationMs));
+    const e = easeOutCubic(u);
 
-    const diff =
-      Math.abs(bg.r - p.bg.r) +
-      Math.abs(bg.g - p.bg.g) +
-      Math.abs(bg.b - p.bg.b) +
-      Math.abs(this.hemiLight.intensity - lights.hemi) +
-      Math.abs(this.keyLight.intensity - lights.key);
-    if (diff < 0.004) {
-      this.applyThemeTarget(this.appliedTheme, true);
+    const bg = this.scene.background as THREE.Color;
+    bg.lerpColors(a.fromBg, p.bg, e);
+    this.fog.color.copy(bg);
+    this.fog.near = THREE.MathUtils.lerp(a.fromFogNear, p.fogNear, e);
+    this.fog.far = THREE.MathUtils.lerp(a.fromFogFar, p.fogFar, e);
+    this.deskMat.color.lerpColors(a.fromDesk, p.desk, e);
+    this.deskMat.envMapIntensity = THREE.MathUtils.lerp(a.fromDeskEnvInt, p.deskEnvMapIntensity, e);
+    this.hemiLight.color.lerpColors(a.fromHemiSky, p.hemiSky, e);
+    this.hemiLight.groundColor.lerpColors(a.fromHemiGround, p.hemiGround, e);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(a.fromHemiInt, lights.hemi, e);
+    this.keyLight.color.lerpColors(a.fromKeyColor, p.keyColor, e);
+    this.keyLight.intensity = THREE.MathUtils.lerp(a.fromKeyInt, lights.key, e);
+    this.fillLight.color.lerpColors(a.fromFillColor, p.fillColor, e);
+    this.fillLight.intensity = THREE.MathUtils.lerp(a.fromFillInt, lights.fill, e);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(a.fromEnvInt, lights.env, e);
+
+    if (u >= 1) {
+      this.applyThemeTarget(a.targetTheme, true);
       return false;
     }
     return true;
@@ -640,15 +715,11 @@ export class WorkbenchEngine {
       }
     }
 
-    // Update right inset before computing framing so welcome -> active lands in unobstructed space
+    // Update target right inset before computing framing so welcome -> active lands in unobstructed space
     const nextInset = Math.max(0, next.rightInsetPx ?? 0);
     const insetChanged = Math.abs(nextInset - this.targetRightInsetPx) > 0.5;
     if (insetChanged) {
       this.targetRightInsetPx = nextInset;
-      if (next.reducedMotion) {
-        this.currentRightInsetPx = nextInset;
-        this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
-      }
     }
 
     const visibleAspect = this.getVisibleAspect(this.lastSize.width, this.lastSize.height);
@@ -659,22 +730,34 @@ export class WorkbenchEngine {
       this.applyThemeTarget(nextTheme, Boolean(next.reducedMotion));
     }
 
-    // Smooth camera swoop only on explicit stage transitions, inset changes, or reset after outcome
+    // Unified camera + right-inset transition on a single wall-clock easing timeline.
+    const defaultStageDuration = next.transitionDurationMs ?? 550;
+    const defaultInsetDuration = next.transitionDurationMs ?? 420;
     if (prevStage === 'welcome' && next.stage === 'active') {
       this.userHasOrbited = false;
       const framed = this.computeFramedCamera('active', visibleAspect);
-      this.transitionCamera(framed.pos, framed.target);
+      this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, defaultStageDuration);
     } else if (prevStage === 'active' && next.stage === 'welcome') {
       this.userHasOrbited = false;
       const framed = this.computeFramedCamera('welcome', visibleAspect);
-      this.transitionCamera(framed.pos, framed.target);
+      this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, defaultStageDuration);
     } else if (sessionChanged && prevHadOutcome && next.stage === 'active') {
       this.userHasOrbited = false;
       const framed = this.computeFramedCamera('active', visibleAspect);
-      this.transitionCamera(framed.pos, framed.target);
-    } else if (insetChanged && !this.userHasOrbited && !this.lastOutcomeKey) {
-      const framed = this.computeFramedCamera(next.stage, visibleAspect);
-      this.transitionCamera(framed.pos, framed.target);
+      this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, 500);
+    } else if (insetChanged) {
+      if (!this.userHasOrbited && !this.lastOutcomeKey) {
+        const framed = this.computeFramedCamera(next.stage, visibleAspect);
+        this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, defaultInsetDuration);
+      } else {
+        // Respect user orbit angle while still shifting frustum offset smoothly.
+        this.transitionCamera(
+          this.camera.position,
+          this.controls.target,
+          this.targetRightInsetPx,
+          defaultInsetDuration,
+        );
+      }
     }
 
     // Gentle focus on revealed fault component strictly AFTER outcome !== null
@@ -690,6 +773,8 @@ export class WorkbenchEngine {
         this.transitionCamera(
           new THREE.Vector3(faultTarget.x + 0.6, 4.15, faultTarget.z + 3.85),
           new THREE.Vector3(faultTarget.x + 0.35, 0.28, faultTarget.z),
+          this.targetRightInsetPx,
+          500,
         );
       }
     } else if (!outcomeKey) {
@@ -708,21 +793,35 @@ export class WorkbenchEngine {
     this.userHasOrbited = false;
     const visibleAspect = this.getVisibleAspect(this.lastSize.width, this.lastSize.height);
     const framed = this.computeFramedCamera(this.snapshot.stage, visibleAspect);
-    this.transitionCamera(framed.pos, framed.target);
+    this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, 500);
   }
 
-  private transitionCamera(pos: THREE.Vector3, target: THREE.Vector3): void {
+  private transitionCamera(
+    pos: THREE.Vector3,
+    target: THREE.Vector3,
+    toInset: number,
+    durationMs: number,
+  ): void {
     if (this.snapshot.reducedMotion) {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
+      this.currentRightInsetPx = toInset;
+      this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
       this.controls.update();
-      this.camGoalPos = null;
-      this.camGoalTarget = null;
+      this.camAnim = null;
       this.requestRender();
       return;
     }
-    this.camGoalPos = pos.clone();
-    this.camGoalTarget = target.clone();
+    this.camAnim = {
+      startMs: performance.now(),
+      durationMs: Math.max(120, durationMs),
+      fromPos: this.camera.position.clone(),
+      toPos: pos.clone(),
+      fromTarget: this.controls.target.clone(),
+      toTarget: target.clone(),
+      fromInset: this.currentRightInsetPx,
+      toInset,
+    };
     this.requestRender();
   }
 
@@ -839,8 +938,7 @@ export class WorkbenchEngine {
 
   private handleUserOrbitStart = () => {
     this.userHasOrbited = true;
-    this.camGoalPos = null;
-    this.camGoalTarget = null;
+    this.camAnim = null;
   };
 
   private setPointerFromEvent(event: PointerEvent): void {
@@ -884,6 +982,8 @@ export class WorkbenchEngine {
 
         this.dmm.probeGroup.position.copy(this.probePos);
         this.dmm.updateRedCable(this.probePos);
+        this.dmm.probeGroup.updateMatrixWorld(true);
+        this.dmm.redCable.updateMatrixWorld(true);
         if (this.shadowsEnabled) {
           this.renderer.shadowMap.needsUpdate = true;
         }
@@ -1078,11 +1178,12 @@ export class WorkbenchEngine {
         this.camera.position.copy(framed.pos);
         this.controls.target.copy(framed.target);
         this.controls.update();
-        this.camGoalPos = null;
-        this.camGoalTarget = null;
+        this.camAnim = null;
+      } else if (this.camAnim) {
+        this.camAnim.toPos.copy(framed.pos);
+        this.camAnim.toTarget.copy(framed.target);
       } else {
-        this.camGoalPos = framed.pos.clone();
-        this.camGoalTarget = framed.target.clone();
+        this.transitionCamera(framed.pos, framed.target, this.targetRightInsetPx, 280);
       }
     }
 
@@ -1091,15 +1192,28 @@ export class WorkbenchEngine {
     }
 
     if (renderImmediately && !this.snapshot.isHidden) {
+      const willUpdateShadow = this.shadowsEnabled && this.renderer.shadowMap.needsUpdate;
       const frameStart = performance.now();
       this.renderer.render(this.scene, this.camera);
       const renderMs = performance.now() - frameStart;
+      if (willUpdateShadow) {
+        this.shadowUpdateCount += 1;
+      }
       this.recordMetrics(renderMs, 0, frameStart, false, true);
       this.requestRender();
     } else if (!this.snapshot.isHidden) {
       this.requestRender();
     }
     return true;
+  }
+
+  private scheduleNextFrame(): void {
+    if (this.disposed || this.snapshot.isHidden || this.rafId !== null) return;
+    this.pendingRafCount += 1;
+    if (this.pendingRafCount > this.maxConcurrentRaf) {
+      this.maxConcurrentRaf = this.pendingRafCount;
+    }
+    this.rafId = requestAnimationFrame(this.tick);
   }
 
   private requestRender(): void {
@@ -1110,60 +1224,44 @@ export class WorkbenchEngine {
     }
     if (this.rafId !== null) return;
     this.lastTime = performance.now();
-    this.rafId = requestAnimationFrame(this.tick);
+    this.scheduleNextFrame();
   }
 
   private tick = (now: number) => {
     this.rafId = null;
+    this.pendingRafCount = Math.max(0, this.pendingRafCount - 1);
     if (this.disposed || this.snapshot.isHidden) return;
 
     this.isTicking = true;
     try {
       this.syncContainerSize(false);
 
+      const wallNow = performance.now();
       const rawDt = (now - this.lastTime) / 1000;
       const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
       this.lastTime = now;
       this.animClock += dt;
 
       let activeMotion = false;
-      if (this.stepThemeLerp(dt)) {
+      if (this.stepThemeLerp(wallNow)) {
         activeMotion = true;
       }
 
-      // Smooth right inset frustum shift (zero-stretch camera offset for side panel)
-      const insetDiff = this.targetRightInsetPx - this.currentRightInsetPx;
-      if (Math.abs(insetDiff) > 0.5) {
-        if (this.snapshot.reducedMotion) {
-          this.currentRightInsetPx = this.targetRightInsetPx;
-        } else {
-          this.currentRightInsetPx = THREE.MathUtils.lerp(
-            this.currentRightInsetPx,
-            this.targetRightInsetPx,
-            Math.min(1, dt * 8.5),
-          );
-          if (Math.abs(this.targetRightInsetPx - this.currentRightInsetPx) <= 0.5) {
-            this.currentRightInsetPx = this.targetRightInsetPx;
-          } else {
-            activeMotion = true;
-          }
-        }
+      // Unified wall-clock camera + target + rightInsetPx transition (single timeline)
+      if (this.camAnim) {
+        const a = this.camAnim;
+        const u = Math.min(1, Math.max(0, (wallNow - a.startMs) / a.durationMs));
+        const e = easeOutCubic(u);
+        this.camera.position.lerpVectors(a.fromPos, a.toPos, e);
+        this.controls.target.lerpVectors(a.fromTarget, a.toTarget, e);
+        this.currentRightInsetPx = THREE.MathUtils.lerp(a.fromInset, a.toInset, e);
         this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
-      }
-
-      // Smooth camera preset transition
-      if (this.camGoalPos && this.camGoalTarget) {
-        const k = Math.min(1, dt * 4.8);
-        this.camera.position.lerp(this.camGoalPos, k);
-        this.controls.target.lerp(this.camGoalTarget, k);
-        if (
-          this.camera.position.distanceTo(this.camGoalPos) < 0.02 &&
-          this.controls.target.distanceTo(this.camGoalTarget) < 0.02
-        ) {
-          this.camera.position.copy(this.camGoalPos);
-          this.controls.target.copy(this.camGoalTarget);
-          this.camGoalPos = null;
-          this.camGoalTarget = null;
+        if (u >= 1) {
+          this.camera.position.copy(a.toPos);
+          this.controls.target.copy(a.toTarget);
+          this.currentRightInsetPx = a.toInset;
+          this.applyCameraViewOffset(this.lastSize.width, this.lastSize.height);
+          this.camAnim = null;
         } else {
           activeMotion = true;
         }
@@ -1177,33 +1275,37 @@ export class WorkbenchEngine {
         this.snapshot.reducedMotion,
       );
 
-      // Smooth lifted probe arc transition + live cable update
+      // Required order for coherent shadows:
+      // 1) Update probe position  2) Rebuild cable geometry  3) Update world matrices
+      // 4) Invalidate dynamic shadow map if probe moved  5) Render
+      let probeMovedThisFrame = false;
       if (!this.isDraggingProbe) {
         const dist = this.probePos.distanceTo(this.probeGoal);
-        if (dist > 0.01) {
-          let settledNow = false;
+        if (dist > 0.002) {
+          probeMovedThisFrame = true;
           if (this.snapshot.reducedMotion) {
             this.probePos.copy(this.probeGoal);
-            settledNow = true;
           } else {
-            const t = Math.min(1, dt * 7.2);
+            const t = Math.min(1, dt * 8.0);
             this.probePos.lerp(this.probeGoal, t);
             if (dist > 0.4) {
               this.probePos.y += Math.sin(Math.min(Math.PI, dist)) * dt * 2.0;
             }
-            if (this.probePos.distanceTo(this.probeGoal) <= 0.01) {
+            if (this.probePos.distanceTo(this.probeGoal) <= 0.005) {
               this.probePos.copy(this.probeGoal);
-              settledNow = true;
             } else {
               activeMotion = true;
             }
           }
           this.dmm.probeGroup.position.copy(this.probePos);
           this.dmm.updateRedCable(this.probePos);
-          if (settledNow && this.shadowsEnabled) {
-            this.renderer.shadowMap.needsUpdate = true;
-          }
+          this.dmm.probeGroup.updateMatrixWorld(true);
+          this.dmm.redCable.updateMatrixWorld(true);
         }
+      }
+
+      if (probeMovedThisFrame && this.shadowsEnabled) {
+        this.renderer.shadowMap.needsUpdate = true;
       }
 
       const dampingChanged = this.controls.update();
@@ -1226,15 +1328,17 @@ export class WorkbenchEngine {
         this.syncPulseOnly();
       }
 
+      const willUpdateShadow = this.shadowsEnabled && this.renderer.shadowMap.needsUpdate;
       const frameStart = performance.now();
       this.renderer.render(this.scene, this.camera);
       const renderMs = performance.now() - frameStart;
+      if (willUpdateShadow) {
+        this.shadowUpdateCount += 1;
+      }
       this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
 
       if (activeMotion) {
-        if (this.rafId === null) {
-          this.rafId = requestAnimationFrame(this.tick);
-        }
+        this.scheduleNextFrame();
       } else if (hasPulse && profile.idlePulseMs > 0) {
         if (this.rafId === null && this.idlePulseTimer === null) {
           this.idlePulseTimer = window.setTimeout(() => {
@@ -1305,6 +1409,31 @@ export class WorkbenchEngine {
       bufferHeight: this.renderer.domElement.height,
       shadowsEnabled: this.shadowsEnabled,
       idleRenderActive: this.idleRenderActive,
+      timestampMs: Number(performance.now().toFixed(2)),
+      containerWidth: this.lastSize.width,
+      containerHeight: this.lastSize.height,
+      aspectRatio: Number((this.lastSize.width / Math.max(1, this.lastSize.height)).toFixed(4)),
+      cameraPos: [
+        Number(this.camera.position.x.toFixed(4)),
+        Number(this.camera.position.y.toFixed(4)),
+        Number(this.camera.position.z.toFixed(4)),
+      ],
+      cameraTarget: [
+        Number(this.controls.target.x.toFixed(4)),
+        Number(this.controls.target.y.toFixed(4)),
+        Number(this.controls.target.z.toFixed(4)),
+      ],
+      cameraZoom: Number(this.camera.zoom.toFixed(4)),
+      rightInsetPx: Number(this.currentRightInsetPx.toFixed(2)),
+      targetRightInsetPx: Number(this.targetRightInsetPx.toFixed(2)),
+      probePos: [
+        Number(this.probePos.x.toFixed(4)),
+        Number(this.probePos.y.toFixed(4)),
+        Number(this.probePos.z.toFixed(4)),
+      ],
+      shadowUpdateCount: this.shadowUpdateCount,
+      pendingRafCount: this.pendingRafCount,
+      maxConcurrentRaf: this.maxConcurrentRaf,
     };
     window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
     this.lastMetricsPush = performance.now();
@@ -1370,6 +1499,31 @@ export class WorkbenchEngine {
       bufferHeight: this.renderer.domElement.height,
       shadowsEnabled: this.shadowsEnabled,
       idleRenderActive: this.idleRenderActive,
+      timestampMs: Number(performance.now().toFixed(2)),
+      containerWidth: this.lastSize.width,
+      containerHeight: this.lastSize.height,
+      aspectRatio: Number((this.lastSize.width / Math.max(1, this.lastSize.height)).toFixed(4)),
+      cameraPos: [
+        Number(this.camera.position.x.toFixed(4)),
+        Number(this.camera.position.y.toFixed(4)),
+        Number(this.camera.position.z.toFixed(4)),
+      ],
+      cameraTarget: [
+        Number(this.controls.target.x.toFixed(4)),
+        Number(this.controls.target.y.toFixed(4)),
+        Number(this.controls.target.z.toFixed(4)),
+      ],
+      cameraZoom: Number(this.camera.zoom.toFixed(4)),
+      rightInsetPx: Number(this.currentRightInsetPx.toFixed(2)),
+      targetRightInsetPx: Number(this.targetRightInsetPx.toFixed(2)),
+      probePos: [
+        Number(this.probePos.x.toFixed(4)),
+        Number(this.probePos.y.toFixed(4)),
+        Number(this.probePos.z.toFixed(4)),
+      ],
+      shadowUpdateCount: this.shadowUpdateCount,
+      pendingRafCount: this.pendingRafCount,
+      maxConcurrentRaf: this.maxConcurrentRaf,
     };
     window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
 
@@ -1384,6 +1538,7 @@ export class WorkbenchEngine {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+      this.pendingRafCount = 0;
     }
     if (this.idlePulseTimer !== null) {
       window.clearTimeout(this.idlePulseTimer);
