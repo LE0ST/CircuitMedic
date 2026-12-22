@@ -1,4 +1,9 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  HttpBenchmarkApiClient,
+  UnavailableFixtureBenchmarkApiClient,
+  type BenchmarkApiClient,
+} from './api/benchmarkClient';
 import { ApiError, type LabApiClient } from './api/client';
 import {
   FixtureEducationApiClient,
@@ -53,6 +58,7 @@ type RenderView = '3d' | 'schematic';
 export interface AppProps {
   client?: LabApiClient;
   educationClient?: EducationApiClient;
+  benchmarkClient?: BenchmarkApiClient;
   initialTab?: 'guided' | 'practice' | 'benchmark';
   initialStage?: WorkbenchStage;
 }
@@ -92,6 +98,7 @@ function markCompleted(list: GuidedStage[], stage: GuidedStage): GuidedStage[] {
 export function App({
   client: injectedClient,
   educationClient: injectedEducationClient,
+  benchmarkClient: injectedBenchmarkClient,
   initialTab = 'guided',
   initialStage = 'welcome',
 }: AppProps) {
@@ -100,6 +107,13 @@ export function App({
     () => injectedEducationClient ?? createDefaultEducationClient(client),
     [client, injectedEducationClient],
   );
+  const benchmarkClient = useMemo<BenchmarkApiClient>(() => {
+    if (injectedBenchmarkClient) return injectedBenchmarkClient;
+    if (client.mode === 'api') {
+      return new HttpBenchmarkApiClient(import.meta.env.VITE_API_BASE_URL ?? '');
+    }
+    return new UnavailableFixtureBenchmarkApiClient();
+  }, [client.mode, injectedBenchmarkClient]);
   const isFixtureClient = client instanceof FixtureLabApiClient;
 
   const {
@@ -1463,7 +1477,7 @@ export function App({
             )}
 
             {route === 'benchmark' && (
-              <BenchmarkPanel client={client} connectionModeLabel={connectionModeLabel} />
+              <BenchmarkPanel benchmarkClient={benchmarkClient} />
             )}
           </section>
         </div>
