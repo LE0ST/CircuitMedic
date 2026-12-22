@@ -65,6 +65,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
 
     // Stage 5 Investigate: optional Output · 500 Hz (M01) keeps tie, suggestion is voluntary, Node A · 1.59 kHz (M05) advances to Compare
     await user.click(screen.getByTestId('guided-next-btn'));
+    expect(screen.queryByText(/authorized by the backend/i)).not.toBeInTheDocument();
     await user.click(document.querySelector('[data-measurement-id="M01"]') as HTMLButtonElement);
     expect(await screen.findByTestId('budget-display')).toHaveTextContent('Credits: 4 / 6');
     await user.click(screen.getByTestId('toggle-suggestion-btn'));
@@ -95,10 +96,11 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     await user.click(screen.getByTestId('diagnose-btn'));
     await user.click(await screen.findByTestId('confirm-diagnosis-btn'));
 
-    // Stage 8 Review: terminal outcome revealed + restart resets cleanly
+    // Stage 8 Review: terminal outcome revealed without raw H2 in verdict banner; verbatim explanation in Technical details
     const outcome = await screen.findByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Correct Diagnosis');
     expect(outcome).toHaveTextContent('R2 doubled');
+    expect(outcome.querySelector('.verdict-banner')?.textContent ?? '').not.toMatch(/\bH[0-4]\b/);
 
     await user.click(screen.getByRole('button', { name: /Start New Case/i }));
     expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();

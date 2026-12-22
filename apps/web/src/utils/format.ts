@@ -8,6 +8,7 @@ import type {
   HypothesisId,
   MeasurementId,
   NodeId,
+  Outcome,
   RecommendationReasonCode,
   SessionStatus,
 } from '../types/api';
@@ -184,6 +185,23 @@ export function formatHypothesisShort(id: HypothesisId): string {
     case 'H4':
       return 'C2 doubled';
   }
+}
+
+export function formatOutcomeExplanationPlain(outcome: Outcome): string {
+  const trueLabel = formatHypothesisLabel(outcome.true_hypothesis_id);
+  if (outcome.selected_hypothesis_id === null) {
+    return `You chose not to commit to a fault with the available evidence. The actual board condition was ${trueLabel}.`;
+  }
+  const selectedLabel = formatHypothesisLabel(outcome.selected_hypothesis_id);
+  if (outcome.is_correct === true) {
+    return outcome.evidence_sufficient
+      ? `Your diagnosis matched the actual board condition: ${trueLabel}.`
+      : `Your early diagnosis matched the actual board condition (${trueLabel}), though evidence had not yet reached the confidence target.`;
+  }
+  if (!outcome.evidence_sufficient) {
+    return `Submitted early before reaching the confidence target. You selected ${selectedLabel}, while the actual condition was ${trueLabel}.`;
+  }
+  return `You selected ${selectedLabel}, while the actual board condition was ${trueLabel}.`;
 }
 
 export const NEGATIVE_ESTIMATE_WARNING =

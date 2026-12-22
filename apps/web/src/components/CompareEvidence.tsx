@@ -53,12 +53,12 @@ interface RowComparison {
 const SHARED_EPSILON_V = 1e-4;
 
 const SVG_WIDTH = 600;
-const LABEL_COL_W = 148;
-const PLOT_LEFT = 166;
-const PLOT_RIGHT = 574;
+const LABEL_COL_W = 152;
+const PLOT_LEFT = 170;
+const PLOT_RIGHT = 576;
 const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
 const HEADER_HEIGHT = 24;
-const ROW_HEIGHT = 96;
+const ROW_HEIGHT = 104;
 const AXIS_HEIGHT = 38;
 
 const HYPOTHESIS_COLORS: Record<HypothesisId, string> = {
@@ -384,9 +384,9 @@ export function CompareEvidence({
                 />
                 <text
                   x={x}
-                  y={axisY + 18}
+                  y={axisY + 19}
                   textAnchor="middle"
-                  fontSize="10"
+                  fontSize="11"
                   fontFamily="var(--font-mono)"
                   fill="var(--ink-muted)"
                 >
@@ -456,7 +456,7 @@ export function CompareEvidence({
                 <text
                   x={8}
                   y={baselineY - 4}
-                  fontSize="11.5"
+                  fontSize="12.5"
                   fontWeight={600}
                   fontFamily="var(--font-sans)"
                   fill="var(--ink)"
@@ -465,8 +465,8 @@ export function CompareEvidence({
                 </text>
                 <text
                   x={8}
-                  y={baselineY + 12}
-                  fontSize="10"
+                  y={baselineY + 13}
+                  fontSize="10.5"
                   fontFamily="var(--font-sans)"
                   fill="var(--ink-muted)"
                 >
@@ -575,7 +575,8 @@ export function CompareEvidence({
                         x={clampedLabelX}
                         y={labelY}
                         textAnchor="middle"
-                        fontSize="10"
+                        fontSize="11"
+                        fontWeight={500}
                         fontFamily="var(--font-sans)"
                         fill={
                           hideConclusionHighlight ? 'var(--ink-muted)' : 'var(--ink)'
@@ -603,11 +604,11 @@ export function CompareEvidence({
 
                 {/* Observed value label (signed, never clamped) */}
                 <text
-                  x={Math.max(PLOT_LEFT + 28, Math.min(PLOT_RIGHT - 28, obsX))}
-                  y={baselineY + 26}
+                  x={Math.max(PLOT_LEFT + 34, Math.min(PLOT_RIGHT - 34, obsX))}
+                  y={baselineY + 27}
                   textAnchor="middle"
-                  fontSize="10"
-                  fontWeight={600}
+                  fontSize="11"
+                  fontWeight={700}
                   fontFamily="var(--font-mono)"
                   fill={
                     row.record.value_v < 0

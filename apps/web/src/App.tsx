@@ -122,13 +122,14 @@ export function App({
     if (initialStage === 'welcome') return 'welcome';
     return initialTab;
   });
-  const [welcomeExiting, setWelcomeExiting] = useState(false);
+  const [showExitingWelcome, setShowExitingWelcome] = useState(false);
   const [labEntering, setLabEntering] = useState(false);
   const [stageDirection, setStageDirection] = useState<'forward' | 'backward'>('forward');
-  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 1040 : true,
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1366,
   );
-  const [panelWidthPx, setPanelWidthPx] = useState<number>(430);
+  const [transitionDurationMs, setTransitionDurationMs] = useState<number>(550);
+  const isDesktopViewport = viewportWidth > 1040;
   const [renderView, setRenderView] = useState<RenderView>('3d');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -186,31 +187,15 @@ export function App({
     };
   }, []);
 
-  // Track desktop/mobile breakpoint cleanly so 3D rightInsetPx stays accurate.
+  // Track viewport width deterministically so panel width and 3D rightInsetPx always agree on t=0.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleWinResize = () => {
-      setIsDesktopViewport(window.innerWidth > 1040);
+      setViewportWidth(window.innerWidth);
     };
     window.addEventListener('resize', handleWinResize);
     return () => window.removeEventListener('resize', handleWinResize);
   }, []);
-
-  // Observe right panel width on desktop for exact HUD, schematic, and camera view-offset sync.
-  useEffect(() => {
-    const el = panelHostRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const updateWidth = () => {
-      const next = Math.round(el.getBoundingClientRect().width);
-      if (next > 0) {
-        setPanelWidthPx((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
-      }
-    };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [route, isDesktopViewport]);
 
   // Close mobile drawer on Escape
   useEffect(() => {
@@ -231,8 +216,17 @@ export function App({
       ? 'Server API connected'
       : 'Development fixtures (local offline simulation)';
 
-  const rightInsetPx =
-    isDesktopViewport && (route === 'guided' || route === 'practice') ? panelWidthPx : 0;
+  const comparePanelWidth = Math.round(Math.min(580, Math.max(470, viewportWidth * 0.44)));
+  const targetPanelWidthPx = !isDesktopViewport
+    ? 0
+    : route === 'practice'
+      ? 440
+      : route === 'guided'
+        ? guidedState.stage === 6
+          ? comparePanelWidth
+          : 430
+        : 0;
+  const rightInsetPx = targetPanelWidthPx;
   const activeSession = route === 'benchmark' ? null : (sessionsByMode[currentMode] ?? null);
   const workbenchStage: WorkbenchStage = route === 'welcome' ? 'welcome' : 'active';
 
@@ -761,50 +755,45 @@ export function App({
   const triggerLabEntrance = () => {
     if (reduceMotion) {
       setLabEntering(false);
+      setShowExitingWelcome(false);
       return;
     }
+    setShowExitingWelcome(true);
     setLabEntering(true);
+    welcomeTimerRef.current = window.setTimeout(() => {
+      welcomeTimerRef.current = null;
+      if (mountedRef.current) setShowExitingWelcome(false);
+    }, 260);
     labEnterTimerRef.current = window.setTimeout(() => {
       labEnterTimerRef.current = null;
       if (mountedRef.current) setLabEntering(false);
-    }, 560);
+    }, 620);
   };
 
   const transitionFromWelcome = (target: 'guided' | 'practice') => {
     cancelWelcomeTimers();
     setStagedBoardHypothesis(null);
     setSelectedHypothesis(null);
+    setTransitionDurationMs(550);
 
-    const finalize = () => {
-      setWelcomeExiting(false);
-      setRoute(target);
-      triggerLabEntrance();
-      if (target === 'guided') {
-        setStageDirection('forward');
-        const existing = sessionsRef.current.guided;
-        if (existing && existing.outcome) {
-          void startSession('guided', { resetGuided: true });
-        } else {
-          setGuidedState(createInitialGuidedPresentationState());
-        }
+    // Single t=0 trigger: camera, rightInsetPx, exiting welcome copy, rail, and panel share one timeline.
+    setRoute(target);
+    triggerLabEntrance();
+    if (target === 'guided') {
+      setStageDirection('forward');
+      const existing = sessionsRef.current.guided;
+      if (existing && existing.outcome) {
+        void startSession('guided', { resetGuided: true });
+      } else {
+        setGuidedState(createInitialGuidedPresentationState());
       }
-    };
-
-    if (reduceMotion || route !== 'welcome') {
-      finalize();
-      return;
     }
-
-    setWelcomeExiting(true);
-    welcomeTimerRef.current = window.setTimeout(() => {
-      welcomeTimerRef.current = null;
-      if (mountedRef.current) finalize();
-    }, 240);
   };
 
   const navigateTo = (target: AppRoute) => {
     cancelWelcomeTimers();
-    setWelcomeExiting(false);
+    setShowExitingWelcome(false);
+    setLabEntering(false);
     setMobileMenuOpen(false);
     setStagedBoardHypothesis(null);
 
@@ -813,6 +802,7 @@ export function App({
       return;
     }
 
+    setTransitionDurationMs(420);
     setRoute(target);
     if (target === 'guided') {
       setStageDirection('forward');
@@ -828,6 +818,7 @@ export function App({
   };
 
   const handleSetGuidedStage = (nextStage: GuidedStage) => {
+    setTransitionDurationMs(420);
     setStageDirection(nextStage < guidedState.stage ? 'backward' : 'forward');
     setGuidedState((prev) => {
       const nextCompleted =
@@ -891,7 +882,7 @@ export function App({
   const stageProgressPct = ((guidedState.stage - 1) / (GUIDED_STAGES.length - 1)) * 100;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-route={route}>
       <header className="topbar">
         <div className="topbar-left">
           <button
@@ -1141,10 +1132,15 @@ export function App({
       )}
 
       <main
-        className={`workspace${welcomeExiting ? ' is-welcome-exiting' : ''}${labEntering ? ' is-lab-entering' : ''}`}
+        className={`workspace${labEntering ? ' is-lab-entering' : ''}`}
         data-route={route}
         data-stage={route === 'guided' ? String(guidedState.stage) : undefined}
-        style={{ '--active-panel-w': `${rightInsetPx}px` } as CSSProperties}
+        style={
+          {
+            '--active-panel-w': `${rightInsetPx}px`,
+            '--panel-w': `${targetPanelWidthPx || 430}px`,
+          } as CSSProperties
+        }
       >
         {/* Guided horizontal stage rail — NO duplicate numbering */}
         {route === 'guided' && (
@@ -1197,18 +1193,15 @@ export function App({
                   <Workbench3D
                     catalog={catalog}
                     session={activeSession}
-                    stage={welcomeExiting ? 'active' : workbenchStage}
+                    stage={workbenchStage}
                     selectedNode={selectedNode}
                     selectedFrequencyHz={selectedFrequencyHz}
                     stagedHypothesis={stagedBoardHypothesis}
                     isSubmitting={isSubmitting}
                     resetSignal={resetSignal}
                     theme={theme}
-                    rightInsetPx={
-                      welcomeExiting && isDesktopViewport
-                        ? 430
-                        : rightInsetPx
-                    }
+                    rightInsetPx={rightInsetPx}
+                    transitionDurationMs={transitionDurationMs}
                     graphicsQuality={graphicsQuality}
                     reduceMotion={reduceMotion}
                     disableVisualEffects={disableVisualEffects}
@@ -1284,6 +1277,19 @@ export function App({
             )}
 
             <div className="welcome-scrim" aria-hidden="true" />
+            {showExitingWelcome && (
+              <div className="welcome-exit-overlay" aria-hidden="true">
+                <div className="welcome-exit-scrim" />
+                <div className="welcome-exit-copy">
+                  <p className="welcome-kicker">Interactive Circuit Diagnosis Lab</p>
+                  <div className="welcome-title">Learn to diagnose circuits.</div>
+                  <p className="welcome-body">
+                    There&apos;s a hidden fault on this board. Use a virtual multimeter, investigate
+                    the evidence and discover which component is responsible.
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Route Overlay / Panel */}

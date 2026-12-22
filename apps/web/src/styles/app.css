@@ -172,6 +172,16 @@ summary:focus-visible,
   pointer-events: none;
 }
 
+:root[data-theme='dark'] .theme-segmented:not(.is-full) .theme-segmented-indicator {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme='dark'] .theme-segmented:not(.is-full) .theme-seg-btn.is-active,
+:root[data-theme='dark'] .theme-segmented:not(.is-full) .theme-seg-btn[aria-pressed='true'] {
+  color: var(--topbar-ink);
+}
+
 .theme-seg-btn {
   position: relative;
   z-index: 1;
@@ -906,42 +916,100 @@ summary:focus-visible,
 }
 
 /* GUIDED & PRACTICE: Right-docked overlay panel over full-bleed 3D canvas */
-.workspace[data-route='guided'] .stage-layout {
-  min-height: calc(100vh - 96px);
-}
-
 .workspace[data-route='guided'] .panel-host,
 .workspace[data-route='practice'] .panel-host {
   position: relative;
   z-index: 10;
   margin-left: auto;
-  width: 430px;
+  width: var(--panel-w, 430px);
   flex-shrink: 0;
   background: var(--surface);
   border-left: 1px solid var(--line);
   box-shadow: -8px 0 28px rgba(0, 0, 0, 0.08);
   overflow-y: auto;
   overflow-x: hidden;
-  max-height: calc(100vh - 96px);
+  scrollbar-gutter: stable;
+  height: 100%;
+  max-height: 100%;
   padding: 18px 20px 28px;
-  transition: width var(--motion-expand) var(--ease-standard);
+  transition: width 420ms var(--ease-standard);
 }
 
-.workspace[data-route='guided'][data-stage='6'] .panel-host {
-  width: clamp(470px, 44vw, 580px);
+.workspace[data-route='guided'] .panel-host {
+  padding-top: 64px;
 }
 
-.workspace[data-route='practice'] .panel-host {
-  width: 440px;
-  max-height: calc(100vh - 54px);
+.workspace[data-route='guided'] .wb3d-hint {
+  top: 58px;
+}
+
+.workspace[data-route='guided'] .schematic-host {
+  top: 46px;
+}
+
+/* Coordinated 0-600 ms Welcome -> Lab Choreography */
+.welcome-exit-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+
+.welcome-exit-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--bg) 0%,
+    color-mix(in srgb, var(--bg) 94%, transparent) 26%,
+    color-mix(in srgb, var(--bg) 62%, transparent) 42%,
+    color-mix(in srgb, var(--bg) 16%, transparent) 55%,
+    transparent 66%
+  );
+  animation: welcome-fade-out 250ms var(--ease-standard) forwards;
+}
+
+.welcome-exit-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 560px;
+  padding: clamp(28px, 6vw, 72px) clamp(24px, 5vw, 72px);
+  animation: welcome-copy-out 250ms var(--ease-standard) forwards;
+}
+
+@keyframes welcome-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes welcome-copy-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 
 .workspace.is-lab-entering .stage-rail-wrap {
-  animation: rail-enter var(--motion-welcome) var(--ease-standard);
+  animation: rail-enter 350ms var(--ease-standard) 100ms both;
 }
 
 .workspace.is-lab-entering .panel-host {
-  animation: lab-panel-enter var(--motion-welcome) var(--ease-standard);
+  animation: lab-panel-enter 450ms var(--ease-standard) 100ms both;
+}
+
+.workspace.is-lab-entering .panel-host > .guided-panel,
+.workspace.is-lab-entering .panel-host > .practice-panel {
+  animation: lab-content-enter 350ms var(--ease-standard) 250ms both;
 }
 
 @keyframes rail-enter {
@@ -958,11 +1026,22 @@ summary:focus-visible,
 @keyframes lab-panel-enter {
   from {
     opacity: 0;
-    transform: translateX(34px);
+    transform: translateX(100%);
   }
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@keyframes lab-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -3134,8 +3213,52 @@ details.tech-details summary:hover {
   backdrop-filter: none !important;
 }
 
+/* ---------- Desktop Viewport Lock (Zero Dual Scrollbars) ---------- */
+@media (min-width: 1041px) {
+  .app-shell:not([data-route='benchmark']) {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell:not([data-route='benchmark']) .workspace {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app-shell:not([data-route='benchmark']) .stage-layout {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .workspace[data-route='guided'] .stage-rail-wrap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    height: 46px;
+    padding: 7px 16px 6px;
+  }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1040px) {
+  .workspace[data-route='guided'] .stage-rail-wrap {
+    position: relative;
+    height: auto;
+  }
+
+  .workspace[data-route='guided'] .panel-host {
+    padding-top: 16px;
+  }
+
+  .workspace[data-route='guided'] .schematic-host {
+    top: 0;
+  }
+
   .stage-layout {
     display: flex;
     flex-direction: column;

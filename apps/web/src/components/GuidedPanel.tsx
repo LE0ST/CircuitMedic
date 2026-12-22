@@ -495,8 +495,8 @@ export function GuidedPanel({
         <p className="panel-eyebrow">Stage 5 of 8 &middot; {stageMeta.eyebrow}</p>
         <h1 className="panel-title">Where could you look next to tell R1 and R2 apart?</h1>
         <p className="panel-lead">
-          Choose any measurement currently authorized by the backend. Probing another output
-          frequency stays optional and never breaks the nominal tie.
+          Choose any available measurement below. Probing another output frequency is optional and
+          still leaves R1 and R2 tied.
         </p>
 
         <div className="card">
@@ -651,8 +651,8 @@ export function GuidedPanel({
         <p className="panel-eyebrow">Stage 6 of 8 &middot; {stageMeta.eyebrow}</p>
         <h1 className="panel-title">Compare predictions against what we observed</h1>
         <p className="panel-lead">
-          Inspect how closely the real observations align with each fault&apos;s nominal prediction
-          before revealing the model&apos;s posterior.
+          Inspect how closely the real observations align with each fault&apos;s predicted voltage
+          before seeing the updated likelihoods.
         </p>
 
         <CompareEvidence
@@ -705,7 +705,7 @@ export function GuidedPanel({
         </div>
 
         {projection.showPosterior && (
-          <PosteriorPanel catalog={catalog} session={session} title="Possible Faults (posterior)" />
+          <PosteriorPanel catalog={catalog} session={session} title="Possible Faults" />
         )}
 
         <div className="panel-actions">

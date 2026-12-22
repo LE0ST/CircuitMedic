@@ -5,6 +5,7 @@ import {
   formatBits,
   formatHypothesisLabel,
   formatHypothesisShort,
+  formatOutcomeExplanationPlain,
   formatStatusLabel,
 } from '../utils/format';
 import {
@@ -124,7 +125,7 @@ export function DecisionPanel({
       >
         <div className={`verdict-banner ${verdictClass}`}>
           <h2 id="decision-heading">{verdictTitle}</h2>
-          <p>{outcome.explanation}</p>
+          <p>{formatOutcomeExplanationPlain(outcome)}</p>
         </div>
 
         <div className="summary-grid">
@@ -194,6 +195,8 @@ export function DecisionPanel({
                 {outcome.selected_hypothesis_id ?? 'null'}, is_correct=
                 {String(outcome.is_correct)}
               </dd>
+              <dt>Server explanation</dt>
+              <dd>{outcome.explanation}</dd>
               <dt>Entropy</dt>
               <dd>{formatBits(session.entropy_bits)}</dd>
               {typeof hintsUsed === 'number' && (
