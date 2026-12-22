@@ -9,3 +9,6 @@ Leonardo accepted GO WITH OBSERVATIONS for scientific commit 86711c4. Calibratio
 ## 3D-3C.5 CLOSED / M5 product acceptance - 2026-12-21 PET
 Local merge cfa4a48 contains approved frontend 7326cf5 and Education API. Leonardo formally accepted product 00142dd1f4a993df74eddcd786dd53724d629a6e with GO WITH OBSERVATIONS. See RC-01 to RC-06 in AGENT_LOG.md. Python 103/103, Vitest 62/62 serial, typecheck, production build and Chromium flows passed. See AGENT_LOG for timeouts under load, synthetic CM-03 check and bundle warning. Freeze B stays CLOSED on 86711c4. Final evaluation remains unauthorized.
 Optional P1 only after approval: improve realism of the 3D workbench surface and review the maximum camera zoom-out distance. Neither change is part of this candidate.
+
+## Phase 5 / 2026-12-22 PET / confirmatory evaluation CLOSED
+Leonardo accepted 86711c4 with GO WITH OBSERVATIONS after Grok Build review. This supersedes earlier pending evaluation and benchmark availability entries. No repeat authorized. Freeze A/B remain unchanged. See [scientific acceptance](SCIENTIFIC_ACCEPTANCE.md) and [frozen data handoff](BENCHMARK_FRONTEND_HANDOFF.md). Primary is available through v1 and the separate Benchmark API covers eight scenarios. Unverified results return 503. Data integration awaits product acceptance before visual work. P1 remains deferred.

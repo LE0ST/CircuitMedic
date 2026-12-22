@@ -1,5 +1,7 @@
 # Engineering log
 ## Codex
+2026-12-22 PET Phase 5. Leonardo accepted 86711c4 (GO WITH OBSERVATIONS), 2,384 independent checks passed. Confirmatory work closed. No scientific rerun. 46d75bc added data/benchmark/final.json with -text, apps/api/benchmark.py, main mount, contracts/benchmark.openapi.json and HTTP tests. fd3677e corrects BenchmarkPanel percentage precision and 503 text with test update. No redesign. Recorded SCIENTIFIC_ACCEPTANCE, ROADMAP and BENCHMARK_FRONTEND_HANDOFF. Separate acceptance evidence directory CircuitMedic-accepted-86711c4 with original hashes, calibration review, independent reports and provenance. Historical packages retained.
+Locked sync, 107 pytest passed (including development-only unit fixtures), typecheck, 62 serial Vitest and build passed. Three.js chunk warning 590.23 kB. Chromium 159 live Guided correct diagnosis, Practice abstention and four real Primary rows with 99.96% and 0.04%. Proxy and API data verified against export. No blockers. Await Tech Lead approval before visual stage.
 2026-12-21 PET 3D-3C.5 CLOSED. Tech Lead Leonardo Yactayo formally accepted product 00142dd1f4a993df74eddcd786dd53724d629a6e with GO WITH OBSERVATIONS. This supersedes the pending acceptance below. Documentation only in ROADMAP.md and AGENT_LOG.md.
 - RC-01 Concurrent load caused two Vitest timeouts. All 62 passed serially at the original limit.
 - RC-02 Three.js bundle 590.23 kB minified, 149.06 kB gzip.
