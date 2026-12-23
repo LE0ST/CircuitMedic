@@ -199,6 +199,13 @@ export interface Workbench3DMetrics {
   shadowUpdateCount?: number;
   pendingRafCount?: number;
   maxConcurrentRaf?: number;
+  engineInstanceId?: number;
+  liveEngineCount?: number;
+  rendererInitCount?: number;
+  renderCount?: number;
+  paused?: boolean;
+  geometries?: number;
+  textures?: number;
 }
 
 export function isDiagnosableComponentId(id: InspectablePartId): id is DiagnosableComponentId {

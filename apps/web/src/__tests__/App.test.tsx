@@ -715,4 +715,34 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
     expect(document.querySelector('.guided-stage-body')).toHaveClass('is-enter-backward');
   });
+
+  it('keeps the workbench mounted when switching Guided to Benchmark and back', async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="guided"
+        initialStage="active"
+      />,
+    );
+
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    const stageBefore = document.querySelector('.bench-stage');
+    expect(stageBefore).toBeTruthy();
+    const fallbackBefore = screen.queryByTestId('webgl-fallback');
+    const workbenchBefore = screen.queryByTestId('workbench-3d');
+    expect(fallbackBefore || workbenchBefore).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Benchmark' }));
+    expect(await screen.findByTestId('benchmark-unavailable')).toBeInTheDocument();
+    expect(document.querySelector('.bench-stage')).toBe(stageBefore);
+    expect(screen.queryByText(/Loading 3D workbench/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('webgl-fallback') || screen.queryByTestId('workbench-3d')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Guided Lesson' }));
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    expect(document.querySelector('.bench-stage')).toBe(stageBefore);
+    expect(screen.queryByText(/Loading 3D workbench/i)).not.toBeInTheDocument();
+  });
 });

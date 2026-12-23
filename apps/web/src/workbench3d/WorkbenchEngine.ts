@@ -40,7 +40,11 @@ export interface WorkbenchEngineCallbacks {
   onSelectComponent?: (partId: DiagnosableComponentId) => void;
   onMetrics?: (metrics: Workbench3DMetrics) => void;
   onResolvedQualityChange?: (quality: ResolvedGraphicsQuality) => void;
+  onVisibleFrame?: () => void;
 }
+
+let nextEngineInstanceId = 1;
+let liveEngineCount = 0;
 
 const CAMERA_ACTIVE_TARGET = new THREE.Vector3(-0.08, 0.25, 0.15);
 const CAMERA_ACTIVE_DIR = new THREE.Vector3(0.0, 7.65, 7.98).normalize();
@@ -270,6 +274,9 @@ export class WorkbenchEngine {
   private pixelRatio = 1;
   private rendererInfo = 'WebGL';
   private resizeObserver: ResizeObserver;
+  private readonly instanceId: number;
+  private renderCount = 0;
+  private rendererInitCount = 1;
 
   constructor(
     container: HTMLElement,
@@ -280,6 +287,8 @@ export class WorkbenchEngine {
     this.snapshot = initialSnapshot;
     this.lastSessionId = initialSnapshot.session.session_id;
     this.callbacks = callbacks;
+    this.instanceId = nextEngineInstanceId++;
+    liveEngineCount += 1;
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
@@ -477,10 +486,17 @@ export class WorkbenchEngine {
     dom.addEventListener('pointerleave', this.handlePointerLeave);
     window.addEventListener('blur', this.handleWindowBlur);
 
-    this.resizeObserver = new ResizeObserver(() => this.syncContainerSize(true));
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.snapshot.isHidden) return;
+      this.syncContainerSize(true);
+    });
     this.resizeObserver.observe(container);
 
-    this.requestRender();
+    if (this.snapshot.isHidden) {
+      this.suspendHiddenActivity();
+    } else {
+      this.requestRender();
+    }
   }
 
   private computeMaxDistanceForAspect(aspect: number, startDist: number): number {
@@ -792,6 +808,7 @@ export class WorkbenchEngine {
   public updateSnapshot(next: Workbench3DSnapshot): void {
     const prevStage = this.snapshot.stage;
     const prevHadOutcome = Boolean(this.lastOutcomeKey);
+    const wasHidden = Boolean(this.snapshot.isHidden);
     const sessionChanged = next.session.session_id !== this.lastSessionId;
     this.snapshot = next;
     this.lastSessionId = next.session.session_id;
@@ -890,6 +907,46 @@ export class WorkbenchEngine {
     }
 
     this.syncVisualState();
+    if (next.isHidden) {
+      this.suspendHiddenActivity();
+      this.pushCurrentMetrics();
+      return;
+    }
+    if (wasHidden) {
+      this.resumeVisibleActivity();
+      return;
+    }
+    this.requestRender();
+  }
+
+  private suspendHiddenActivity(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      this.pendingRafCount = 0;
+    }
+    if (this.idlePulseTimer !== null) {
+      window.clearTimeout(this.idlePulseTimer);
+      this.idlePulseTimer = null;
+    }
+    this.releaseProbeDrag();
+    this.controls.enabled = false;
+    this.renderer.domElement.style.pointerEvents = 'none';
+    this.callbacks.onHover?.(null);
+  }
+
+  private resumeVisibleActivity(): void {
+    this.controls.enabled = true;
+    this.renderer.domElement.style.pointerEvents = '';
+    this.renderer.domElement.style.cursor = 'grab';
+    this.syncContainerSize(false);
+    if (this.lastSize.width >= 10 && this.lastSize.height >= 10) {
+      const frameStart = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      this.renderCount += 1;
+      this.recordMetrics(performance.now() - frameStart, 0, frameStart, false, true);
+    }
+    this.callbacks.onVisibleFrame?.();
     this.requestRender();
   }
 
@@ -1035,12 +1092,14 @@ export class WorkbenchEngine {
   }
 
   private handleControlChange = () => {
+    if (this.snapshot.isHidden) return;
     if (!this.isTicking) {
       this.requestRender();
     }
   };
 
   private handleUserOrbitStart = () => {
+    if (this.snapshot.isHidden) return;
     this.userHasOrbited = true;
     this.camAnim = null;
   };
@@ -1068,7 +1127,7 @@ export class WorkbenchEngine {
   }
 
   private handlePointerMove = (event: PointerEvent) => {
-    if (this.disposed) return;
+    if (this.disposed || this.snapshot.isHidden) return;
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
@@ -1148,7 +1207,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerDown = (event: PointerEvent) => {
-    if (this.disposed || event.button !== 0) return;
+    if (this.disposed || this.snapshot.isHidden || event.button !== 0) return;
     this.pointerDownPos.set(event.clientX, event.clientY);
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -1171,7 +1230,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerUp = (event: PointerEvent) => {
-    if (this.disposed) return;
+    if (this.disposed || this.snapshot.isHidden) return;
 
     if (this.isDraggingProbe) {
       const distA = this.probePos.distanceTo(this.pcb.tpAWorld);
@@ -1238,7 +1297,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerCancel = () => {
-    if (!this.isDraggingProbe) return;
+    if (this.snapshot.isHidden || !this.isDraggingProbe) return;
     this.releaseProbeDrag();
     this.probeGoal = this.getTargetProbeWorld(this.snapshot);
     this.syncVisualState();
@@ -1254,6 +1313,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerLeave = () => {
+    if (this.snapshot.isHidden) return;
     if (!this.isDraggingProbe) {
       this.callbacks.onHover?.(null);
     }
@@ -1303,6 +1363,7 @@ export class WorkbenchEngine {
       if (willUpdateShadow) {
         this.shadowUpdateCount += 1;
       }
+      this.renderCount += 1;
       this.recordMetrics(renderMs, 0, frameStart, false, true);
       this.requestRender();
     } else if (!this.snapshot.isHidden) {
@@ -1439,6 +1500,7 @@ export class WorkbenchEngine {
       if (willUpdateShadow) {
         this.shadowUpdateCount += 1;
       }
+      this.renderCount += 1;
       this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
 
       if (activeMotion) {
@@ -1538,6 +1600,13 @@ export class WorkbenchEngine {
       shadowUpdateCount: this.shadowUpdateCount,
       pendingRafCount: this.pendingRafCount,
       maxConcurrentRaf: this.maxConcurrentRaf,
+      engineInstanceId: this.instanceId,
+      liveEngineCount,
+      rendererInitCount: this.rendererInitCount,
+      renderCount: this.renderCount,
+      paused: Boolean(this.snapshot.isHidden),
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
     };
     window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
     this.lastMetricsPush = performance.now();
@@ -1628,6 +1697,13 @@ export class WorkbenchEngine {
       shadowUpdateCount: this.shadowUpdateCount,
       pendingRafCount: this.pendingRafCount,
       maxConcurrentRaf: this.maxConcurrentRaf,
+      engineInstanceId: this.instanceId,
+      liveEngineCount,
+      rendererInitCount: this.rendererInitCount,
+      renderCount: this.renderCount,
+      paused: Boolean(this.snapshot.isHidden),
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
     };
     window.__CIRCUITMEDIC_3D_METRICS__ = metrics;
 
@@ -1639,6 +1715,7 @@ export class WorkbenchEngine {
 
   public dispose(): void {
     this.disposed = true;
+    liveEngineCount = Math.max(0, liveEngineCount - 1);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
