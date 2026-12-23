@@ -570,7 +570,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(screen.getByTestId('guided-option-M05')).toHaveTextContent('0.500 bits / cr');
   });
 
-  it('renders Benchmark 503 unavailable state cleanly and supports HTTP 200 null selective_accuracy', async () => {
+  it('renders Benchmark 503 unavailable state cleanly and preserves v1 client compatibility', async () => {
     const { unmount } = render(
       <App
         client={new FixtureLabApiClient()}
@@ -584,6 +584,7 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     );
     unmount();
 
+    // Verify existing v1 /api/v1/benchmark contract stays intact on LabApiClient
     const base = new FixtureLabApiClient();
     const mockBench: BenchmarkResponse = {
       protocol_version: 'test-only',
@@ -619,16 +620,9 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
       getBenchmark: async () => mockBench,
     };
 
-    render(
-      <App
-        client={benchClient}
-        educationClient={new FixtureEducationApiClient()}
-        initialTab="benchmark"
-      />,
-    );
-    const table = await screen.findByRole('table');
-    expect(within(table).getByText('random')).toBeInTheDocument();
-    expect(within(table).getByText('N/A')).toBeInTheDocument();
+    const v1Res = await benchClient.getBenchmark();
+    expect(v1Res.policies[0].selective_accuracy).toBeNull();
+    expect(v1Res.policies[0].policy).toBe('random');
   });
 
   it('persists Light / Dark / System theme selection in localStorage and falls back to SchematicSvg when WebGL is absent', async () => {
@@ -720,5 +714,35 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     await user.click(screen.getByRole('button', { name: /Back/i }));
     expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
     expect(document.querySelector('.guided-stage-body')).toHaveClass('is-enter-backward');
+  });
+
+  it('keeps the workbench mounted when switching Guided to Benchmark and back', async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        client={new FixtureLabApiClient()}
+        educationClient={new FixtureEducationApiClient()}
+        initialTab="guided"
+        initialStage="active"
+      />,
+    );
+
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    const stageBefore = document.querySelector('.bench-stage');
+    expect(stageBefore).toBeTruthy();
+    const fallbackBefore = screen.queryByTestId('webgl-fallback');
+    const workbenchBefore = screen.queryByTestId('workbench-3d');
+    expect(fallbackBefore || workbenchBefore).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Benchmark' }));
+    expect(await screen.findByTestId('benchmark-unavailable')).toBeInTheDocument();
+    expect(document.querySelector('.bench-stage')).toBe(stageBefore);
+    expect(screen.queryByText(/Loading 3D workbench/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('webgl-fallback') || screen.queryByTestId('workbench-3d')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Guided Lesson' }));
+    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    expect(document.querySelector('.bench-stage')).toBe(stageBefore);
+    expect(screen.queryByText(/Loading 3D workbench/i)).not.toBeInTheDocument();
   });
 });

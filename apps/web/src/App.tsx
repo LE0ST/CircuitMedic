@@ -1,4 +1,9 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  HttpBenchmarkApiClient,
+  UnavailableFixtureBenchmarkApiClient,
+  type BenchmarkApiClient,
+} from './api/benchmarkClient';
 import { ApiError, type LabApiClient } from './api/client';
 import {
   FixtureEducationApiClient,
@@ -53,6 +58,7 @@ type RenderView = '3d' | 'schematic';
 export interface AppProps {
   client?: LabApiClient;
   educationClient?: EducationApiClient;
+  benchmarkClient?: BenchmarkApiClient;
   initialTab?: 'guided' | 'practice' | 'benchmark';
   initialStage?: WorkbenchStage;
 }
@@ -92,6 +98,7 @@ function markCompleted(list: GuidedStage[], stage: GuidedStage): GuidedStage[] {
 export function App({
   client: injectedClient,
   educationClient: injectedEducationClient,
+  benchmarkClient: injectedBenchmarkClient,
   initialTab = 'guided',
   initialStage = 'welcome',
 }: AppProps) {
@@ -100,6 +107,13 @@ export function App({
     () => injectedEducationClient ?? createDefaultEducationClient(client),
     [client, injectedEducationClient],
   );
+  const benchmarkClient = useMemo<BenchmarkApiClient>(() => {
+    if (injectedBenchmarkClient) return injectedBenchmarkClient;
+    if (client.mode === 'api') {
+      return new HttpBenchmarkApiClient(import.meta.env.VITE_API_BASE_URL ?? '');
+    }
+    return new UnavailableFixtureBenchmarkApiClient();
+  }, [client.mode, injectedBenchmarkClient]);
   const isFixtureClient = client instanceof FixtureLabApiClient;
 
   const {
@@ -122,6 +136,15 @@ export function App({
     if (initialStage === 'welcome') return 'welcome';
     return initialTab;
   });
+  const [lastLabRoute, setLastLabRoute] = useState<Exclude<AppRoute, 'benchmark'>>(() => {
+    if (initialTab === 'practice' && initialStage !== 'welcome') return 'practice';
+    if (initialStage === 'welcome') return 'welcome';
+    return initialTab === 'practice' ? 'practice' : 'guided';
+  });
+  const [workbenchResumeHold, setWorkbenchResumeHold] = useState(false);
+  const prevRouteRef = useRef<AppRoute>(
+    initialTab === 'benchmark' ? 'benchmark' : initialStage === 'welcome' ? 'welcome' : initialTab,
+  );
   const [showExitingWelcome, setShowExitingWelcome] = useState(false);
   const [labEntering, setLabEntering] = useState(false);
   const [stageDirection, setStageDirection] = useState<'forward' | 'backward'>('forward');
@@ -211,6 +234,7 @@ export function App({
   }, [mobileMenuOpen]);
 
   const currentMode: SessionMode = route === 'practice' ? 'practice' : 'guided';
+  const labSurface: Exclude<AppRoute, 'benchmark'> = route === 'benchmark' ? lastLabRoute : route;
   const connectionModeLabel =
     client.mode === 'api'
       ? 'Server API connected'
@@ -219,16 +243,19 @@ export function App({
   const comparePanelWidth = Math.round(Math.min(580, Math.max(470, viewportWidth * 0.44)));
   const targetPanelWidthPx = !isDesktopViewport
     ? 0
-    : route === 'practice'
+    : labSurface === 'practice'
       ? 440
-      : route === 'guided'
+      : labSurface === 'guided'
         ? guidedState.stage === 6
           ? comparePanelWidth
           : 430
         : 0;
   const rightInsetPx = targetPanelWidthPx;
   const activeSession = route === 'benchmark' ? null : (sessionsByMode[currentMode] ?? null);
-  const workbenchStage: WorkbenchStage = route === 'welcome' ? 'welcome' : 'active';
+  const workbenchMode: SessionMode = labSurface === 'practice' ? 'practice' : 'guided';
+  const workbenchSession =
+    sessionsByMode[workbenchMode] ?? sessionsByMode.guided ?? sessionsByMode.practice ?? null;
+  const workbenchStage: WorkbenchStage = labSurface === 'welcome' ? 'welcome' : 'active';
 
   // Fetch Education API nominal signatures independently (never blocks main lab, never falls back).
   useEffect(() => {
@@ -661,6 +688,41 @@ export function App({
       guided: guidedState,
     });
   }, [activeSession, catalog, guidedState]);
+
+  const workbenchProjection = useMemo(() => {
+    if (!workbenchSession || !catalog) return null;
+    return projectSessionPresentation({
+      session: workbenchSession,
+      catalog,
+      guided: guidedState,
+    });
+  }, [workbenchSession, catalog, guidedState]);
+
+  useEffect(() => {
+    if (route !== 'benchmark') {
+      setLastLabRoute(route);
+    }
+  }, [route]);
+
+  if (prevRouteRef.current !== route) {
+    const prev = prevRouteRef.current;
+    prevRouteRef.current = route;
+    if (prev === 'benchmark' && route !== 'benchmark') {
+      setWorkbenchResumeHold(true);
+    } else if (route === 'benchmark' && workbenchResumeHold) {
+      setWorkbenchResumeHold(false);
+    }
+  }
+
+  const handleWorkbenchVisibleFrame = useCallback(() => {
+    setWorkbenchResumeHold(false);
+  }, []);
+
+  useEffect(() => {
+    if (!workbenchResumeHold) return;
+    const timer = window.setTimeout(() => setWorkbenchResumeHold(false), 320);
+    return () => window.clearTimeout(timer);
+  }, [workbenchResumeHold]);
 
   // Fetch measurement-options on-demand for Free Practice, and ONLY after voluntary hint in Guided Stage 5.
   useEffect(() => {
@@ -1132,7 +1194,7 @@ export function App({
       )}
 
       <main
-        className={`workspace${labEntering ? ' is-lab-entering' : ''}`}
+        className={`workspace${labEntering ? ' is-lab-entering' : ''}${workbenchResumeHold ? ' is-workbench-resuming' : ''}`}
         data-route={route}
         data-stage={route === 'guided' ? String(guidedState.stage) : undefined}
         style={
@@ -1187,12 +1249,15 @@ export function App({
               </div>
             )}
 
-            {catalog && activeSession && projection && (
+            {catalog && workbenchSession && workbenchProjection && (
               <>
-                <div className="scene-host" hidden={renderView === 'schematic' && route !== 'welcome'}>
+                <div
+                  className="scene-host"
+                  hidden={renderView === 'schematic' && labSurface !== 'welcome' && route !== 'benchmark'}
+                >
                   <Workbench3D
                     catalog={catalog}
-                    session={activeSession}
+                    session={workbenchSession}
                     stage={workbenchStage}
                     selectedNode={selectedNode}
                     selectedFrequencyHz={selectedFrequencyHz}
@@ -1206,12 +1271,16 @@ export function App({
                     reduceMotion={reduceMotion}
                     disableVisualEffects={disableVisualEffects}
                     onResolvedQualityChange={setResolvedQuality}
-                    isHidden={route === 'benchmark' || (renderView === 'schematic' && route !== 'welcome')}
-                    suppressDominantSignals={projection.suppressDominantSignals}
-                    recommendedNodeOverride={projection.recommendedNodeOverride}
-                    dmmStatusOverride={projection.dmmStatusOverride}
-                    allowComponentStaging={projection.allowComponentStaging}
-                    guidedHighlight={projection.guidedHighlight}
+                    onVisibleFrame={handleWorkbenchVisibleFrame}
+                    isHidden={
+                      route === 'benchmark' ||
+                      (renderView === 'schematic' && labSurface !== 'welcome')
+                    }
+                    suppressDominantSignals={workbenchProjection.suppressDominantSignals}
+                    recommendedNodeOverride={workbenchProjection.recommendedNodeOverride}
+                    dmmStatusOverride={workbenchProjection.dmmStatusOverride}
+                    allowComponentStaging={workbenchProjection.allowComponentStaging}
+                    guidedHighlight={workbenchProjection.guidedHighlight}
                     onSelectNode={handleSelectProbeNode}
                     onSelectFrequency={setSelectedFrequencyHz}
                     onQuickMeasure={handleQuickMeasure}
@@ -1219,7 +1288,7 @@ export function App({
                   />
                 </div>
 
-                {renderView === 'schematic' && route !== 'welcome' && route !== 'benchmark' && (
+                {renderView === 'schematic' && route !== 'welcome' && route !== 'benchmark' && activeSession && projection && (
                   <div className="schematic-host">
                     <div className="wb-schematic-wrap">
                       <SchematicSvg
@@ -1463,7 +1532,7 @@ export function App({
             )}
 
             {route === 'benchmark' && (
-              <BenchmarkPanel client={client} connectionModeLabel={connectionModeLabel} />
+              <BenchmarkPanel benchmarkClient={benchmarkClient} />
             )}
           </section>
         </div>

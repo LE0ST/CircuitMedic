@@ -63,6 +63,7 @@ export interface Workbench3DProps {
   reduceMotion?: boolean;
   disableVisualEffects?: boolean;
   onResolvedQualityChange?: (q: ResolvedGraphicsQuality) => void;
+  onVisibleFrame?: () => void;
 }
 
 export function Workbench3D({
@@ -91,6 +92,7 @@ export function Workbench3D({
   reduceMotion = false,
   disableVisualEffects = false,
   onResolvedQualityChange,
+  onVisibleFrame,
 }: Workbench3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -107,6 +109,7 @@ export function Workbench3D({
     onQuickMeasure,
     onStageComponentHypothesis,
     onResolvedQualityChange,
+    onVisibleFrame,
   });
   callbacksRef.current = {
     onSelectNode,
@@ -114,6 +117,7 @@ export function Workbench3D({
     onQuickMeasure,
     onStageComponentHypothesis,
     onResolvedQualityChange,
+    onVisibleFrame,
   };
 
   const latestSnapshotRef = useRef<Workbench3DSnapshot>({
@@ -204,9 +208,13 @@ export function Workbench3D({
               callbacksRef.current.onResolvedQualityChange?.(q);
             }
           },
+          onVisibleFrame: () => callbacksRef.current.onVisibleFrame?.(),
         });
         engineRef.current = instance;
         setEngineReady(true);
+        if (!latestSnapshotRef.current.isHidden) {
+          callbacksRef.current.onVisibleFrame?.();
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -275,6 +283,12 @@ export function Workbench3D({
     }
   }, [resetSignal]);
 
+  useEffect(() => {
+    if ((!webglSupported || webglFailed) && !isHidden) {
+      onVisibleFrame?.();
+    }
+  }, [webglSupported, webglFailed, isHidden, onVisibleFrame]);
+
   const fallbackView = (
     <div className="fallback-stage" data-testid="webgl-fallback">
       <div className="fallback-note">
@@ -299,7 +313,13 @@ export function Workbench3D({
 
   return (
     <WebGLErrorBoundary fallback={fallbackView}>
-      <div ref={containerRef} className="wb3d-container" data-testid="workbench-3d">
+      <div
+        ref={containerRef}
+        className="wb3d-container"
+        data-testid="workbench-3d"
+        data-engine-ready={engineReady ? 'true' : 'false'}
+        aria-hidden={isHidden || undefined}
+      >
         <div ref={mountRef} className="wb3d-canvas-host" />
 
         {!engineReady && (
@@ -308,13 +328,13 @@ export function Workbench3D({
           </div>
         )}
 
-        {stage === 'active' && engineReady && (
+        {stage === 'active' && engineReady && !isHidden && (
           <div className="wb3d-hint" aria-hidden="true">
             Drag to rotate · Scroll to zoom · Drag red probe to TP-A or TP-OUT
           </div>
         )}
 
-        {hoverInfo && (
+        {hoverInfo && !isHidden && (
           <div
             className="wb3d-tooltip"
             role="status"

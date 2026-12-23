@@ -1,237 +1,239 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, type LabApiClient } from '../api/client';
-import type { BenchmarkResponse } from '../types/api';
+// FASE 6C — Production Benchmark Explorer shell (Overview | Explore | Evidence).
+// Consumes GET /api/benchmark/v1/results exclusively via BenchmarkApiClient.
+// Zero prototype simulators, zero hardcoded figures, zero stale results on error/503.
+// LicenseRef-MITNC-1.0
 
-// Keep rare errors visible even when accuracy is close to 100%.
-const formatPercent = (value: number) => (value * 100).toFixed(2) + '%';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  HttpBenchmarkApiClient,
+  UnavailableFixtureBenchmarkApiClient,
+  type BenchmarkApiClient,
+} from '../api/benchmarkClient';
+import {
+  BenchmarkApiError,
+  type BenchmarkResultsResponse,
+  type BenchmarkScenarioId,
+} from '../types/benchmark';
+import type { BenchmarkViewId } from './benchmark/benchmarkMeta';
+import { EvidenceView } from './benchmark/EvidenceView';
+import { ExploreView } from './benchmark/ExploreView';
+import { OverviewView } from './benchmark/OverviewView';
+import '../styles/benchmark.css';
 
 export interface BenchmarkPanelProps {
-  client: LabApiClient;
-  connectionModeLabel?: string;
+  benchmarkClient?: BenchmarkApiClient;
+  apiMode?: 'api' | 'fixture';
+  apiBaseUrl?: string;
 }
 
-const STRATEGIES = [
-  {
-    name: 'Random',
-    tag: 'Baseline',
-    desc: 'Picks any affordable unused measurement by chance.',
-  },
-  {
-    name: 'Fixed',
-    tag: 'Baseline',
-    desc: 'Always follows the same pre-set sequence of measurements.',
-  },
-  {
-    name: 'EIG',
-    tag: 'Information gain',
-    desc: 'Picks the measurement expected to reduce uncertainty the most.',
-  },
-  {
-    name: 'EIG / Cost',
-    tag: 'Cost-aware',
-    desc: 'Picks the measurement expected to reduce uncertainty the most per credit spent.',
-  },
-] as const;
+const VIEW_TABS: Array<{ id: BenchmarkViewId; label: string }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'explore', label: 'Explore' },
+  { id: 'evidence', label: 'Evidence' },
+];
 
-export function BenchmarkPanel({ client, connectionModeLabel }: BenchmarkPanelProps) {
-  const [data, setData] = useState<BenchmarkResponse | null>(null);
-  const [unavailableMessage, setUnavailableMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'ready'; data: BenchmarkResultsResponse }
+  | { kind: 'unavailable'; message: string }
+  | { kind: 'error'; message: string };
 
-  const loadBenchmark = useCallback(async () => {
-    setLoading(true);
-    setUnavailableMessage(null);
-    setErrorMessage(null);
+export function BenchmarkPanel({
+  benchmarkClient: injectedClient,
+  apiMode = 'fixture',
+  apiBaseUrl = '',
+}: BenchmarkPanelProps) {
+  const client = useMemo<BenchmarkApiClient>(() => {
+    if (injectedClient) return injectedClient;
+    if (apiMode === 'api') return new HttpBenchmarkApiClient(apiBaseUrl);
+    return new UnavailableFixtureBenchmarkApiClient();
+  }, [injectedClient, apiMode, apiBaseUrl]);
+
+  const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [view, setView] = useState<BenchmarkViewId>('overview');
+  const [activeScenarioId, setActiveScenarioId] = useState<BenchmarkScenarioId>('primary');
+
+  const reqSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const tabBarRef = useRef<HTMLDivElement | null>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 0,
+  });
+
+  const loadResults = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++reqSeqRef.current;
+
+    // Clear stale data immediately before fetching.
+    setState({ kind: 'loading' });
     try {
-      const response = await client.getBenchmark();
-      setData(response);
+      const response = await client.getResults(controller.signal);
+      if (seq !== reqSeqRef.current) return;
+      setState({ kind: 'ready', data: response });
     } catch (err) {
-      setData(null);
-      if (err instanceof ApiError && err.status === 503 && err.code === 'BENCHMARK_UNAVAILABLE') {
-        setUnavailableMessage(err.message);
+      if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+      if (err instanceof BenchmarkApiError && err.kind === 'UNAVAILABLE') {
+        setState({ kind: 'unavailable', message: err.message });
       } else if (err instanceof Error) {
-        setErrorMessage(err.message);
+        setState({ kind: 'error', message: err.message });
       } else {
-        setErrorMessage('Failed to fetch benchmark status.');
+        setState({ kind: 'error', message: 'Unable to load benchmark results.' });
       }
-    } finally {
-      setLoading(false);
     }
   }, [client]);
 
   useEffect(() => {
-    void loadBenchmark();
-  }, [loadBenchmark]);
+    void loadResults();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadResults]);
+
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const active = bar.querySelector<HTMLButtonElement>(`[data-bm-view="${view}"]`);
+    if (!active) return;
+    setIndicator({ left: active.offsetLeft, width: active.offsetWidth });
+  }, [view, state.kind]);
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const nextIdx =
+      e.key === 'ArrowRight'
+        ? (idx + 1) % VIEW_TABS.length
+        : (idx - 1 + VIEW_TABS.length) % VIEW_TABS.length;
+    setView(VIEW_TABS[nextIdx].id);
+  };
+
+  const primaryScenario =
+    state.kind === 'ready'
+      ? (state.data.scenarios.find((s) => s.scenario === 'primary') ?? state.data.scenarios[0])
+      : null;
 
   return (
-    <div className="bench-page" aria-labelledby="benchmark-heading">
-      <div className="bench-header">
-        <p className="panel-eyebrow">Strategy Evaluation &middot; Benchmark</p>
-        <div className="bench-header-row">
-          <div>
-            <h1 id="benchmark-heading" className="bench-title">
-              Comparing diagnostic strategies
-            </h1>
-            <p className="panel-lead" style={{ marginBottom: 0 }}>
-              How do different measurement strategies perform across simulated circuit faults when
-              every probe costs credits?
-            </p>
+    <div className="bm-page" aria-labelledby="benchmark-heading">
+      <div className="bm-shell">
+        <nav className="bm-subnav" aria-label="Benchmark views">
+          <div className="bm-tabs" ref={tabBarRef} role="tablist">
+            {indicator.width > 0 && (
+              <span
+                className="bm-tab-indicator"
+                aria-hidden="true"
+                style={{
+                  transform: `translateX(${indicator.left}px)`,
+                  width: `${indicator.width}px`,
+                }}
+              />
+            )}
+            {VIEW_TABS.map((t, idx) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                data-bm-view={t.id}
+                aria-selected={view === t.id}
+                className={`bm-tab${view === t.id ? ' is-active' : ''}`}
+                onClick={() => setView(t.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void loadBenchmark()}
-            disabled={loading}
+        </nav>
+
+        {state.kind === 'loading' && (
+          <div className="bm-state-box" role="status" data-testid="benchmark-loading">
+            <div className="bm-skeleton bm-skeleton--title" />
+            <div className="bm-skeleton bm-skeleton--line" />
+            <div className="bm-skeleton-row">
+              <div className="bm-skeleton bm-skeleton--kpi" />
+              <div className="bm-skeleton bm-skeleton--kpi" />
+              <div className="bm-skeleton bm-skeleton--kpi" />
+            </div>
+            <p className="bm-state-caption">Loading verified benchmark results…</p>
+          </div>
+        )}
+
+        {state.kind === 'unavailable' && (
+          <div
+            className="bm-state-banner bm-state-banner--unavailable"
+            role="status"
+            data-testid="benchmark-unavailable"
           >
-            {loading ? 'Checking…' : 'Refresh'}
-          </button>
-        </div>
-      </div>
-
-      {loading && (
-        <div className="card" role="status">
-          <p className="empty-state">Checking evaluation availability…</p>
-        </div>
-      )}
-
-      {!loading && unavailableMessage && (
-        <div
-          className="bench-status-banner"
-          role="status"
-          data-testid="benchmark-unavailable"
-        >
-          <div className="bench-status-icon" aria-hidden="true">
-            !
-          </div>
-          <div>
-            <h2>Verified results are currently unavailable</h2>
-            <p>
-              Refresh to try loading the verified simulation results again.
-              Below is how each strategy chooses its next measurement.
+            <p className="bm-eyebrow">Unavailable</p>
+            <h1 id="benchmark-heading" className="bm-state-title">
+              Verified results are currently unavailable
+            </h1>
+            <p className="bm-state-desc">
+              No previous figures are shown so outdated data is never presented. Try again once the
+              verified results are ready.
             </p>
+            <button
+              type="button"
+              className="bm-retry-btn"
+              onClick={() => void loadResults()}
+              data-testid="benchmark-retry-btn"
+            >
+              Retry
+            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {!loading && errorMessage && (
-        <div className="card card-danger" role="alert">
-          <strong>Error loading benchmark:</strong> {errorMessage}
-        </div>
-      )}
-
-      {!loading && data && (
-        <>
-          <div className="summary-grid bench-meta-grid">
-            <div className="stat-tile">
-              <div className="stat-label">Protocol</div>
-              <div className="stat-val mono">{data.protocol_version}</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-label">Scenario</div>
-              <div className="stat-val">{data.scenario}</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-label">Episodes</div>
-              <div className="stat-val mono">{data.episodes.toLocaleString('en-US')}</div>
-            </div>
+        {state.kind === 'error' && (
+          <div
+            className="bm-state-banner bm-state-banner--error"
+            role="alert"
+            data-testid="benchmark-error"
+          >
+            <p className="bm-eyebrow bm-eyebrow--danger">Load error</p>
+            <h1 id="benchmark-heading" className="bm-state-title">
+              Could not load benchmark results
+            </h1>
+            <p className="bm-state-desc">{state.message}</p>
+            <button
+              type="button"
+              className="bm-retry-btn"
+              onClick={() => void loadResults()}
+              data-testid="benchmark-retry-btn"
+            >
+              Retry
+            </button>
           </div>
+        )}
 
-          <div className="card">
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Policy</th>
-                    <th scope="col">Accuracy</th>
-                    <th scope="col">Selective Acc.</th>
-                    <th scope="col">Coverage</th>
-                    <th scope="col">Conf. Error</th>
-                    <th scope="col">Abstention</th>
-                    <th scope="col">Ambiguity</th>
-                    <th scope="col">Mean Cost</th>
-                    <th scope="col">Mean Meas.</th>
-                    <th scope="col">Brier</th>
-                    <th scope="col">p50 / p95 (ms)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.policies.map((row) => (
-                    <tr key={row.policy}>
-                      <td className="mono">
-                        <strong>{row.policy}</strong>
-                      </td>
-                      <td className="mono">{formatPercent(row.accuracy)}</td>
-                      <td className="mono">
-                        {row.selective_accuracy === null
-                          ? 'N/A'
-                          : formatPercent(row.selective_accuracy)}
-                      </td>
-                      <td className="mono">{formatPercent(row.coverage)}</td>
-                      <td className="mono">{formatPercent(row.confident_error_rate)}</td>
-                      <td className="mono">{formatPercent(row.abstention_rate)}</td>
-                      <td className="mono">{formatPercent(row.ambiguity_rate)}</td>
-                      <td className="mono">{row.mean_cost.toFixed(2)}</td>
-                      <td className="mono">{row.mean_measurements.toFixed(2)}</td>
-                      <td className="mono">{row.brier_score.toFixed(4)}</td>
-                      <td className="mono">
-                        {row.latency_p50_ms.toFixed(2)} / {row.latency_p95_ms.toFixed(2)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        {state.kind === 'ready' && primaryScenario && (
+          <div className="bm-view-transition" key={view}>
+            {view === 'overview' && (
+              <OverviewView
+                data={state.data}
+                primary={primaryScenario}
+                onExplore={() => setView('explore')}
+              />
+            )}
+            {view === 'explore' && (
+              <ExploreView
+                data={state.data}
+                activeScenarioId={activeScenarioId}
+                onSelectScenario={setActiveScenarioId}
+                onOpenEvidence={() => setView('evidence')}
+              />
+            )}
+            {view === 'evidence' && (
+              <EvidenceView
+                data={state.data}
+                activeScenarioId={activeScenarioId}
+                onSelectScenario={setActiveScenarioId}
+              />
+            )}
           </div>
-        </>
-      )}
-
-      <div className="strategy-grid">
-        {STRATEGIES.map((s) => (
-          <article className="strategy-card" key={s.name}>
-            <h3>
-              {s.name} <span className="strategy-tag">{s.tag}</span>
-            </h3>
-            <p>{s.desc}</p>
-          </article>
-        ))}
+        )}
       </div>
-
-      <details className="tech-details">
-        <summary>Technical details</summary>
-        <div className="tech-body">
-          <dl>
-            <dt>Endpoint</dt>
-            <dd>/api/v1/benchmark</dd>
-            <dt>Status</dt>
-            <dd>
-              {unavailableMessage
-                ? 'HTTP 503 BENCHMARK_UNAVAILABLE'
-                : data
-                  ? `HTTP 200 (${data.protocol_version})`
-                  : errorMessage
-                    ? 'Request error'
-                    : 'Loading'}
-            </dd>
-            {unavailableMessage && (
-              <>
-                <dt>Server detail</dt>
-                <dd>{unavailableMessage}</dd>
-              </>
-            )}
-            <dt>Policies</dt>
-            <dd>random, fixed, eig, eig_cost (identical stopping conditions)</dd>
-            {connectionModeLabel && (
-              <>
-                <dt>Connection mode</dt>
-                <dd>{connectionModeLabel}</dd>
-              </>
-            )}
-            <dt>Guarantee</dt>
-            <dd>Zero fabricated metrics or placeholder plots shown in primary view.</dd>
-          </dl>
-        </div>
-      </details>
     </div>
   );
 }

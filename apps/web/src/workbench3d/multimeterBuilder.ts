@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ResolvedTheme } from '../theme/theme';
 import {
   createDmmFaceplateTexture,
   createDmmLcdTexture,
@@ -17,6 +18,7 @@ export interface MultimeterHandle {
   setControlState: (powered: boolean, freqHz: number, delta: number, instant?: boolean) => void;
   updateRedCable: (probeTipWorld: THREE.Vector3) => void;
   updateBlackCable: (gndClipWorld: THREE.Vector3) => void;
+  setThemeStyle?: (theme: ResolvedTheme, isPerf: boolean) => void;
   dispose: () => void;
 }
 
@@ -351,6 +353,22 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
     softShadowTex.dispose();
   }
 
+  function setThemeStyle(theme: ResolvedTheme, isPerf: boolean) {
+    if (theme === 'dark') {
+      blackCableMat.color.setHex(0x354240);
+      blackCableMat.roughness = isPerf ? 0.56 : 0.36;
+      blackCableMat.metalness = isPerf ? 0.08 : 0.16;
+      blackCableMat.envMapIntensity = isPerf ? 0.0 : 1.0;
+    } else {
+      blackCableMat.color.setHex(0x1f2524);
+      blackCableMat.roughness = 0.5;
+      blackCableMat.metalness = 0.06;
+      blackCableMat.envMapIntensity = isPerf ? 0.0 : 0.4;
+    }
+    tipMat.metalness = isPerf ? 0.28 : 0.94;
+    tipMat.roughness = isPerf ? 0.38 : 0.16;
+  }
+
   return {
     group,
     probeGroup,
@@ -361,6 +379,7 @@ export function buildMultimeterAndProbe(): MultimeterHandle {
     setControlState,
     updateRedCable,
     updateBlackCable,
+    setThemeStyle,
     dispose,
   };
 }

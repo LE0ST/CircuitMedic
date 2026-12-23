@@ -48,6 +48,7 @@ export interface PcbHandle {
   faultTargetsWorld: Record<DiagnosableComponentId, THREE.Vector3>;
   updateState: (params: PcbUpdateParams) => void;
   setEffectsEnabled?: (enabled: boolean) => void;
+  setPerformanceCompensation?: (enabled: boolean) => void;
   dispose: () => void;
 }
 
@@ -856,6 +857,22 @@ export function buildSallenKeyPcb(): PcbHandle {
     softShadowTex.dispose();
   }
 
+  const origMetallics = [
+    { mat: res.goldMat, metalness: res.goldMat.metalness, roughness: res.goldMat.roughness },
+    { mat: res.brassMat, metalness: res.brassMat.metalness, roughness: res.brassMat.roughness },
+    { mat: res.leadMat, metalness: res.leadMat.metalness, roughness: res.leadMat.roughness },
+    { mat: res.solderMat, metalness: res.solderMat.metalness, roughness: res.solderMat.roughness },
+    { mat: res.screwMat, metalness: res.screwMat.metalness, roughness: res.screwMat.roughness },
+    { mat: res.band4Mat, metalness: res.band4Mat.metalness, roughness: res.band4Mat.roughness },
+  ];
+
+  function setPerformanceCompensation(enabled: boolean) {
+    for (const entry of origMetallics) {
+      entry.mat.metalness = enabled ? 0.28 : entry.metalness;
+      entry.mat.roughness = enabled ? Math.max(entry.roughness, 0.4) : entry.roughness;
+    }
+  }
+
   return {
     group,
     interactables,
@@ -865,6 +882,7 @@ export function buildSallenKeyPcb(): PcbHandle {
     faultTargetsWorld,
     updateState,
     setEffectsEnabled,
+    setPerformanceCompensation,
     dispose,
   };
 }
