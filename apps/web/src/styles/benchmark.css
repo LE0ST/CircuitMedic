@@ -1128,6 +1128,38 @@
 .bm-svg--forest {
   min-width: 0;
   width: 100%;
+  overflow: visible;
+}
+
+.bm-svg--scatter {
+  overflow: visible;
+}
+
+.bm-svg--scatter-mobile .bm-axis-tick {
+  font-size: 12.5px;
+}
+
+.bm-svg--scatter-mobile .bm-axis-title,
+.bm-svg--scatter-mobile .bm-point-label {
+  font-size: 13px;
+}
+
+.bm-svg--scatter-mobile .bm-point-label {
+  font-weight: 700;
+}
+
+.bm-axis-title--y {
+  font-weight: 600;
+}
+
+.bm-forest-chart {
+  width: 100%;
+  overflow: visible;
+}
+
+.bm-role-chip--inline {
+  display: none;
+  margin-top: 4px;
 }
 
 .bm-axis-tick {
@@ -1197,10 +1229,20 @@
   min-height: 20px;
 }
 
+.bm-ev-block {
+  container-type: inline-size;
+}
+
 .bm-forest-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 16px;
+}
+
+@container (min-width: 1120px) {
+  .bm-forest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .bm-forest-panel {
@@ -1402,7 +1444,6 @@
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 960px) {
-  .bm-forest-grid,
   .bm-calibration-grid,
   .bm-method-grid,
   .bm-prov-list,
@@ -1414,6 +1455,25 @@
   }
   .bm-param-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .bm-role-col {
+    display: none;
+  }
+  .bm-role-chip--inline {
+    display: inline-flex;
+  }
+  .bm-table-fade {
+    width: 18px;
+  }
+  .bm-svg-wrap.is-mobile-chart {
+    padding: 12px 10px 14px;
+  }
+  .bm-scatter-readout {
+    font-size: 0.92rem;
+    line-height: 1.4;
   }
 }
 

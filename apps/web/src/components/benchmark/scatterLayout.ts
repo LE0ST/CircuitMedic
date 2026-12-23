@@ -35,6 +35,7 @@ export interface LaidOutMarker {
 export interface ScatterLayout {
   width: number;
   height: number;
+  mobile: boolean;
   pad: { top: number; right: number; bottom: number; left: number };
   plot: Box;
   xMin: number;
@@ -43,6 +44,12 @@ export interface ScatterLayout {
   yMax: number;
   xTicks: number[];
   yTicks: number[];
+  yTickLabels: string[];
+  yTitle: { text: string; x: number; y: number };
+  yTitleBox: Box;
+  yTickBoxes: Box[];
+  xTickBoxes: Box[];
+  xTitleBox: Box;
   markers: LaidOutMarker[];
   sx: (cost: number) => number;
   sy: (accuracy: number) => number;
@@ -50,6 +57,8 @@ export interface ScatterLayout {
 
 const LABEL_CHAR_W = 6.35;
 const LABEL_H = 13;
+const TICK_CHAR_W = 6.4;
+const TICK_H = 12;
 
 export function boxesOverlap(a: Box, b: Box, gap = 1.5): boolean {
   return !(
@@ -69,10 +78,24 @@ export function boxInside(inner: Box, outer: Box, pad = 1): boolean {
   );
 }
 
+export function formatAccuracyTick(value: number): string {
+  const pct = value * 100;
+  if (Math.abs(pct - Math.round(pct)) < 0.051) {
+    return `${Math.round(pct)}%`;
+  }
+  return `${pct.toFixed(2)}%`;
+}
+
 function estimateLabelBox(text: string, x: number, y: number, anchor: 'start' | 'middle' | 'end'): Box {
   const width = Math.max(28, text.length * LABEL_CHAR_W);
   const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
   return { x: left, y: y - LABEL_H + 2, width, height: LABEL_H };
+}
+
+function estimateTickBox(text: string, x: number, y: number, anchor: 'start' | 'middle' | 'end'): Box {
+  const width = Math.max(18, text.length * TICK_CHAR_W);
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+  return { x: left, y: y - TICK_H + 2, width, height: TICK_H };
 }
 
 function markerBox(cx: number, cy: number, r: number): Box {
@@ -100,6 +123,19 @@ function niceTicksLocal(minVal: number, maxVal: number, targetCount: number): nu
   return ticks;
 }
 
+function accuracyTicks(yMin: number, yMax: number, mobile: boolean): number[] {
+  const spanPct = (yMax - yMin) * 100;
+  const stepPct = spanPct <= (mobile ? 8 : 12) ? 1 : spanPct <= 24 ? 2 : 5;
+  const start = Math.ceil(yMin * 100 - 1e-9);
+  const end = Math.floor(yMax * 100 + 1e-9);
+  const ticks: number[] = [];
+  const first = Math.ceil(start / stepPct) * stepPct;
+  for (let pct = first; pct <= end; pct += stepPct) {
+    ticks.push(Number((pct / 100).toFixed(4)));
+  }
+  return ticks.length > 0 ? ticks : niceTicksLocal(yMin, yMax, 5).filter((t) => t <= 1.0001);
+}
+
 function groupCoincident(points: ScatterPointInput[]): ScatterPointInput[][] {
   const groups: ScatterPointInput[][] = [];
   for (const point of points) {
@@ -116,18 +152,26 @@ function groupCoincident(points: ScatterPointInput[]): ScatterPointInput[][] {
 
 export function layoutTradeoffScatter(
   points: ScatterPointInput[],
-  size: { width?: number; height?: number } = {},
+  size: { width?: number; height?: number; mobile?: boolean } = {},
 ): ScatterLayout {
-  const width = size.width ?? 560;
-  const height = size.height ?? 318;
-  const pad = { top: 16, right: 26, bottom: 46, left: 62 };
+  const width = Math.max(280, size.width ?? 560);
+  const mobile = size.mobile ?? width < 520;
+  const height = size.height ?? (mobile ? 360 : 328);
+  const yTickLabelsPreview = ['100%', '98%'];
+  const tickCol = Math.max(...yTickLabelsPreview.map((label) => label.length * TICK_CHAR_W)) + 10;
+  const pad = {
+    top: mobile ? 30 : 28,
+    right: mobile ? 16 : 22,
+    bottom: mobile ? 54 : 48,
+    left: Math.ceil(tickCol + 8),
+  };
   const plot: Box = {
     x: pad.left,
     y: pad.top,
     width: width - pad.left - pad.right,
     height: height - pad.top - pad.bottom,
   };
-  const innerPad = 16;
+  const innerPad = mobile ? 18 : 16;
 
   const costs = points.map((p) => p.cost);
   const accs = points.map((p) => p.accuracy);
@@ -150,8 +194,29 @@ export function layoutTradeoffScatter(
     innerPad +
     (1 - (a - yMin) / Math.max(1e-6, yMax - yMin)) * (plot.height - innerPad * 2);
 
-  const xTicks = niceTicksLocal(xMin, xMax, 5);
-  const yTicks = niceTicksLocal(yMin, yMax, 5).filter((t) => t <= 1.0001);
+  const xTicks = niceTicksLocal(xMin, xMax, mobile ? 4 : 5);
+  const yTicks = accuracyTicks(yMin, yMax, mobile);
+  const yTickLabels = yTicks.map((t) => formatAccuracyTick(t));
+  const yTitle = { text: 'Accuracy (%)', x: pad.left, y: 16 };
+  const yTitleBox: Box = {
+    x: yTitle.x,
+    y: 4,
+    width: yTitle.text.length * 6.6,
+    height: 14,
+  };
+  const yTickBoxes = yTicks.map((t, idx) =>
+    estimateTickBox(yTickLabels[idx], plot.x - 8, sy(t) + 4, 'end'),
+  );
+  const xTickBoxes = xTicks.map((t) =>
+    estimateTickBox(t.toFixed(2), sx(t), plot.y + plot.height + 18, 'middle'),
+  );
+  const xTitle = 'Mean credits per circuit';
+  const xTitleBox: Box = {
+    x: plot.x + plot.width / 2 - (xTitle.length * 5.6) / 2,
+    y: height - 16,
+    width: xTitle.length * 5.6,
+    height: 13,
+  };
 
   const groups = groupCoincident(
     POLICY_DISPLAY_ORDER.flatMap((policy) => {
@@ -160,7 +225,7 @@ export function layoutTradeoffScatter(
     }),
   );
 
-  const occupied: Box[] = [];
+  const occupied: Box[] = [...yTickBoxes, yTitleBox];
   const markers: LaidOutMarker[] = [];
 
   for (const group of groups) {
@@ -170,7 +235,8 @@ export function layoutTradeoffScatter(
     const cx = sx(cost);
     const cy = sy(accuracy);
     const composite = policies.length > 1;
-    const r = composite ? 8.2 : policies[0] === 'eig_cost' ? 7.1 : 6.2;
+    const baseR = mobile ? 9.2 : 7.1;
+    const r = composite ? baseR + 1.2 : policies[0] === 'eig_cost' ? baseR : baseR - 0.8;
     const label = policies.map((p) => POLICY_META[p].shortLabel).join(' · ');
     occupied.push(markerBox(cx, cy, r));
 
@@ -231,6 +297,7 @@ export function layoutTradeoffScatter(
   return {
     width,
     height,
+    mobile,
     pad,
     plot,
     xMin,
@@ -239,6 +306,12 @@ export function layoutTradeoffScatter(
     yMax,
     xTicks,
     yTicks,
+    yTickLabels,
+    yTitle,
+    yTitleBox,
+    yTickBoxes,
+    xTickBoxes,
+    xTitleBox,
     markers,
     sx,
     sy,
@@ -251,4 +324,8 @@ export function scatterLabelBoxes(layout: ScatterLayout): Box[] {
 
 export function scatterMarkerBoxes(layout: ScatterLayout): Box[] {
   return layout.markers.map((m) => markerBox(m.cx, m.cy, m.r));
+}
+
+export function scatterAnnotationBoxes(layout: ScatterLayout): Box[] {
+  return [layout.yTitleBox, layout.xTitleBox, ...layout.yTickBoxes, ...layout.xTickBoxes];
 }

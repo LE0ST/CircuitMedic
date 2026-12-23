@@ -1,7 +1,7 @@
 // Native SVG & accessible CSS primitives for Benchmark Explorer (zero chart libraries).
 // LicenseRef-MITNC-1.0
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BenchmarkPolicy } from '../../types/api';
 import type {
   BenchmarkComparator,
@@ -18,7 +18,7 @@ import {
   getCostCriterionLabel,
   niceTicks,
 } from './benchmarkMeta';
-import { layoutTradeoffScatter } from './scatterLayout';
+import { formatAccuracyTick, layoutTradeoffScatter } from './scatterLayout';
 
 export function PolicyMarkerSvg({
   policy,
@@ -182,6 +182,20 @@ function ScatterMarkerShape({
 
 export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [chartWidth, setChartWidth] = useState(560);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setChartWidth(Math.max(280, Math.round(el.clientWidth)));
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => update());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const layout = useMemo(
     () =>
       layoutTradeoffScatter(
@@ -190,8 +204,9 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
           cost: scenario.metrics[policy].mean_cost,
           accuracy: scenario.metrics[policy].accuracy,
         })),
+        { width: chartWidth, mobile: chartWidth < 520 },
       ),
-    [scenario],
+    [scenario, chartWidth],
   );
 
   const activeMarker = hovered
@@ -199,11 +214,11 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
     : null;
 
   return (
-    <div className="bm-svg-wrap">
+    <div className={`bm-svg-wrap${layout.mobile ? ' is-mobile-chart' : ''}`} ref={wrapRef}>
       <p className="bm-plot-note">Upper-left is better (lower cost, higher accuracy)</p>
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
-        className="bm-svg bm-svg--scatter"
+        className={`bm-svg bm-svg--scatter${layout.mobile ? ' bm-svg--scatter-mobile' : ''}`}
         role="img"
         aria-label={`Accuracy versus mean cost scatter plot for ${scenario.scenario}`}
       >
@@ -247,23 +262,22 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
               strokeOpacity={0.5}
             />
             <text
-              x={layout.plot.x - 9}
+              x={layout.plot.x - 8}
               y={layout.sy(t) + 4}
               textAnchor="end"
               className="bm-axis-tick"
             >
-              {(t * 100).toFixed(t >= 0.999 ? 0 : 2)}%
+              {formatAccuracyTick(t)}
             </text>
           </g>
         ))}
         <text
-          x={layout.plot.x - 46}
-          y={layout.plot.y + layout.plot.height / 2}
-          textAnchor="middle"
-          className="bm-axis-title"
-          transform={`rotate(-90 ${layout.plot.x - 46} ${layout.plot.y + layout.plot.height / 2})`}
+          x={layout.yTitle.x}
+          y={layout.yTitle.y}
+          textAnchor="start"
+          className="bm-axis-title bm-axis-title--y"
         >
-          Accuracy
+          {layout.yTitle.text}
         </text>
         <text
           x={layout.plot.x + layout.plot.width / 2}
@@ -319,6 +333,12 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
               onBlur={() => setHovered(null)}
               aria-label={aria}
             >
+              <circle
+                cx={marker.cx}
+                cy={marker.cy}
+                r={Math.max(16, r + 8)}
+                fill="transparent"
+              />
               {marker.composite ? (
                 <>
                   <ScatterMarkerShape policy="eig_cost" cx={marker.cx} cy={marker.cy} r={r + 1.4} />

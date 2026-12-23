@@ -125,7 +125,7 @@ export function EvidenceView({
             <thead>
               <tr>
                 <th scope="col">Scenario</th>
-                <th scope="col">Role</th>
+                <th scope="col" className="bm-role-col">Role</th>
                 <th scope="col" className="bm-col-center">vs. Random</th>
                 <th scope="col" className="bm-col-center">vs. Fixed</th>
                 <th scope="col" className="bm-col-center">vs. EIG</th>
@@ -149,11 +149,16 @@ export function EvidenceView({
                       >
                         {SCENARIO_META[s.scenario].title}
                       </button>
+                      <span
+                        className={`bm-role-chip bm-role-chip--inline ${s.confirmatory ? 'bm-role-chip--ok' : 'bm-role-chip--muted'}`}
+                      >
+                        {s.confirmatory ? 'Confirmatory' : 'Secondary'}
+                      </span>
                       {s.reuses_primary_cases_and_noise && (
                         <span className="bm-inline-tag">Reuses normal cases</span>
                       )}
                     </td>
-                    <td>
+                    <td className="bm-role-col">
                       <span
                         className={`bm-role-chip ${s.confirmatory ? 'bm-role-chip--ok' : 'bm-role-chip--muted'}`}
                       >
@@ -227,13 +232,13 @@ export function EvidenceView({
               Lower cost is demonstrated when the lower bound is strictly <strong>&gt; 0</strong>{' '}
               credits.
             </p>
-            <ScrollableTable label="Credit savings forest plot">
+            <div className="bm-forest-chart">
               <ForestPlotSvg
                 scenario={scenario}
                 kind="savings"
                 noninferiorityMargin={data.noninferiority_margin}
               />
-            </ScrollableTable>
+            </div>
           </div>
 
           <div className="bm-forest-panel">
@@ -243,13 +248,13 @@ export function EvidenceView({
               <strong>&gt; −{data.noninferiority_margin.toFixed(2)}</strong> (&gt; −{niPp} percentage
               points).
             </p>
-            <ScrollableTable label="Accuracy difference forest plot">
+            <div className="bm-forest-chart">
               <ForestPlotSvg
                 scenario={scenario}
                 kind="accuracy"
                 noninferiorityMargin={data.noninferiority_margin}
               />
-            </ScrollableTable>
+            </div>
           </div>
         </div>
 
