@@ -1,7 +1,7 @@
 // Native SVG & accessible CSS primitives for Benchmark Explorer (zero chart libraries).
 // LicenseRef-MITNC-1.0
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { BenchmarkPolicy } from '../../types/api';
 import type {
   BenchmarkComparator,
@@ -18,6 +18,7 @@ import {
   getCostCriterionLabel,
   niceTicks,
 } from './benchmarkMeta';
+import { layoutTradeoffScatter } from './scatterLayout';
 
 export function PolicyMarkerSvg({
   policy,
@@ -77,11 +78,14 @@ export function HorizontalBarList({
   ariaLabel: string;
   valueColumnLabel?: string;
 }) {
+  const [active, setActive] = useState<BenchmarkPolicy | null>(null);
+
   return (
     <div className="bm-bar-list" role="region" aria-label={ariaLabel}>
       {valueColumnLabel && (
         <div className="bm-bar-head" aria-hidden="true">
           <span>Strategy</span>
+          <span />
           <span className="bm-bar-head-val">{valueColumnLabel}</span>
         </div>
       )}
@@ -92,10 +96,16 @@ export function HorizontalBarList({
           row.secondaryBarRatio !== undefined
             ? Math.max(0, Math.min(100 - widthPct, row.secondaryBarRatio * 100))
             : 0;
+        const isHot = active === row.policy;
         return (
           <div
             key={row.policy}
-            className={`bm-bar-row${row.emphasize ? ' is-emphasized' : ''}`}
+            className={`bm-bar-row${row.emphasize ? ' is-emphasized' : ''}${isHot ? ' is-hot' : ''}${active && !isHot ? ' is-dim' : ''}`}
+            tabIndex={0}
+            onMouseEnter={() => setActive(row.policy)}
+            onMouseLeave={() => setActive(null)}
+            onFocus={() => setActive(row.policy)}
+            onBlur={() => setActive(null)}
           >
             <div className="bm-bar-label">
               <PolicyMarkerSvg policy={row.policy} size={13} />
@@ -134,80 +144,91 @@ export function HorizontalBarList({
   );
 }
 
+function ScatterMarkerShape({
+  policy,
+  cx,
+  cy,
+  r,
+}: {
+  policy: BenchmarkPolicy;
+  cx: number;
+  cy: number;
+  r: number;
+}) {
+  const meta = POLICY_META[policy];
+  if (meta.shape === 'diamond') {
+    return (
+      <polygon
+        points={`${cx},${cy - r - 1} ${cx + r + 1},${cy} ${cx},${cy + r + 1} ${cx - r - 1},${cy}`}
+        fill={meta.colorVar}
+      />
+    );
+  }
+  if (meta.shape === 'circle') {
+    return <circle cx={cx} cy={cy} r={r} fill={meta.colorVar} />;
+  }
+  if (meta.shape === 'square') {
+    return <rect x={cx - r} y={cy - r} width={r * 2} height={r * 2} rx={1.5} fill={meta.colorVar} />;
+  }
+  return (
+    <polygon
+      points={`${cx},${cy - r - 1} ${cx + r + 1},${cy + r} ${cx - r - 1},${cy + r}`}
+      fill="var(--surface)"
+      stroke={meta.colorVar}
+      strokeWidth={2}
+    />
+  );
+}
+
 export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }) {
-  const [hovered, setHovered] = useState<BenchmarkPolicy | null>(null);
-  const W = 540;
-  const H = 286;
-  const pad = { top: 24, right: 30, bottom: 44, left: 60 };
-  const pw = W - pad.left - pad.right;
-  const ph = H - pad.top - pad.bottom;
+  const [hovered, setHovered] = useState<string | null>(null);
+  const layout = useMemo(
+    () =>
+      layoutTradeoffScatter(
+        POLICY_DISPLAY_ORDER.map((policy) => ({
+          policy,
+          cost: scenario.metrics[policy].mean_cost,
+          accuracy: scenario.metrics[policy].accuracy,
+        })),
+      ),
+    [scenario],
+  );
 
-  const pts = POLICY_DISPLAY_ORDER.map((pk) => {
-    const m = scenario.metrics[pk];
-    return { pk, cost: m.mean_cost, acc: m.accuracy, meta: POLICY_META[pk] };
-  });
-
-  const costs = pts.map((p) => p.cost);
-  const accs = pts.map((p) => p.acc);
-  const minC = Math.min(...costs);
-  const maxC = Math.max(...costs);
-  const cPad = Math.max(0.14, (maxC - minC) * 0.22);
-  const xMin = Math.max(0, minC - cPad);
-  const xMax = maxC + cPad;
-
-  const minA = Math.min(...accs);
-  const maxA = Math.max(...accs);
-  const aSpan = Math.max(0.03, maxA - minA);
-  const yMin = Math.max(0, minA - aSpan * 0.34);
-  const yMax = Math.min(1.006, Math.max(maxA + aSpan * 0.2, 0.999));
-
-  const sx = (c: number) => pad.left + ((c - xMin) / Math.max(1e-6, xMax - xMin)) * pw;
-  const sy = (a: number) => pad.top + (1 - (a - yMin) / Math.max(1e-6, yMax - yMin)) * ph;
-
-  const xTicks = niceTicks(xMin, xMax, 5);
-  const yTicks = niceTicks(yMin, yMax, 5).filter((t) => t <= 1.0001);
-
-  const labelOffsets = (idx: number, x: number, y: number) => {
-    const alignRight = x > W - pad.right - 98;
-    const nearTop = y < pad.top + 28;
-    const dx = alignRight ? -12 : 12;
-    const dy = nearTop ? 15 : idx % 2 === 0 ? -11 : 15;
-    return { anchor: alignRight ? 'end' : 'start', x: x + dx, y: y + dy } as const;
-  };
-
-  const activePoint = hovered ? pts.find((p) => p.pk === hovered) : null;
+  const activeMarker = hovered
+    ? layout.markers.find((marker) => marker.policies.join('+') === hovered)
+    : null;
 
   return (
     <div className="bm-svg-wrap">
+      <p className="bm-plot-note">Upper-left is better (lower cost, higher accuracy)</p>
       <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="bm-svg"
+        viewBox={`0 0 ${layout.width} ${layout.height}`}
+        className="bm-svg bm-svg--scatter"
         role="img"
         aria-label={`Accuracy versus mean cost scatter plot for ${scenario.scenario}`}
       >
         <rect
-          x={pad.left}
-          y={pad.top}
-          width={pw}
-          height={ph}
+          x={layout.plot.x}
+          y={layout.plot.y}
+          width={layout.plot.width}
+          height={layout.plot.height}
           fill="var(--surface-2)"
-          opacity={0.25}
-          rx={4}
+          opacity={0.28}
+          rx={5}
         />
-        {xTicks.map((t) => (
+        {layout.xTicks.map((t) => (
           <g key={`xt-${t}`}>
             <line
-              x1={sx(t)}
-              y1={pad.top}
-              x2={sx(t)}
-              y2={pad.top + ph}
+              x1={layout.sx(t)}
+              y1={layout.plot.y}
+              x2={layout.sx(t)}
+              y2={layout.plot.y + layout.plot.height}
               stroke="var(--line)"
-              strokeOpacity={0.55}
-              strokeDasharray="2 3"
+              strokeOpacity={0.42}
             />
             <text
-              x={sx(t)}
-              y={pad.top + ph + 18}
+              x={layout.sx(t)}
+              y={layout.plot.y + layout.plot.height + 18}
               textAnchor="middle"
               className="bm-axis-tick"
             >
@@ -215,95 +236,118 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
             </text>
           </g>
         ))}
-        {yTicks.map((t) => (
+        {layout.yTicks.map((t) => (
           <g key={`yt-${t}`}>
             <line
-              x1={pad.left}
-              y1={sy(t)}
-              x2={pad.left + pw}
-              y2={sy(t)}
+              x1={layout.plot.x}
+              y1={layout.sy(t)}
+              x2={layout.plot.x + layout.plot.width}
+              y2={layout.sy(t)}
               stroke="var(--line)"
-              strokeOpacity={0.55}
+              strokeOpacity={0.5}
             />
             <text
-              x={pad.left - 9}
-              y={sy(t) + 4}
+              x={layout.plot.x - 9}
+              y={layout.sy(t) + 4}
               textAnchor="end"
               className="bm-axis-tick"
             >
-              {(t * 100).toFixed(2)}%
+              {(t * 100).toFixed(t >= 0.999 ? 0 : 2)}%
             </text>
           </g>
         ))}
         <text
-          x={pad.left + 8}
-          y={pad.top + 14}
-          className="bm-plot-hint"
+          x={layout.plot.x - 46}
+          y={layout.plot.y + layout.plot.height / 2}
+          textAnchor="middle"
+          className="bm-axis-title"
+          transform={`rotate(-90 ${layout.plot.x - 46} ${layout.plot.y + layout.plot.height / 2})`}
         >
-          Upper-left is better (lower cost, higher accuracy)
+          Accuracy
         </text>
         <text
-          x={pad.left + pw / 2}
-          y={H - 8}
+          x={layout.plot.x + layout.plot.width / 2}
+          y={layout.height - 8}
           textAnchor="middle"
           className="bm-axis-title"
         >
           Mean credits per circuit
         </text>
 
-        {pts.map((p, idx) => {
-          const cx = sx(p.cost);
-          const cy = sy(p.acc);
-          const lpos = labelOffsets(idx, cx, cy);
-          const isHot = hovered === p.pk;
-          const r = isHot ? 8 : 6.2;
+        {activeMarker && (
+          <g className="bm-scatter-guides" aria-hidden="true">
+            <line
+              x1={activeMarker.cx}
+              y1={layout.plot.y}
+              x2={activeMarker.cx}
+              y2={layout.plot.y + layout.plot.height}
+              stroke="var(--ink-muted)"
+              strokeDasharray="3 3"
+              strokeOpacity={0.7}
+            />
+            <line
+              x1={layout.plot.x}
+              y1={activeMarker.cy}
+              x2={layout.plot.x + layout.plot.width}
+              y2={activeMarker.cy}
+              stroke="var(--ink-muted)"
+              strokeDasharray="3 3"
+              strokeOpacity={0.7}
+            />
+          </g>
+        )}
+
+        {layout.markers.map((marker) => {
+          const key = marker.policies.join('+');
+          const isHot = hovered === key;
+          const dim = Boolean(hovered) && !isHot;
+          const r = isHot ? marker.r + 1.3 : marker.r;
+          const aria = marker.policies
+            .map((policy) => {
+              const meta = POLICY_META[policy];
+              return `${meta.label}: ${fmtPct2(marker.accuracy)} accuracy, ${fmtFixed(marker.cost, 4)} credits`;
+            })
+            .join('; ');
           return (
             <g
-              key={p.pk}
+              key={key}
               tabIndex={0}
-              className="bm-scatter-point"
-              onMouseEnter={() => setHovered(p.pk)}
+              className={`bm-scatter-point${isHot ? ' is-hot' : ''}${dim ? ' is-dim' : ''}`}
+              onMouseEnter={() => setHovered(key)}
               onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(p.pk)}
+              onFocus={() => setHovered(key)}
               onBlur={() => setHovered(null)}
-              aria-label={`${p.meta.label}: ${fmtPct2(p.acc)} accuracy, ${fmtFixed(p.cost, 4)} credits`}
+              aria-label={aria}
             >
-              {p.meta.shape === 'diamond' && (
-                <polygon
-                  points={`${cx},${cy - r - 1} ${cx + r + 1},${cy} ${cx},${cy + r + 1} ${cx - r - 1},${cy}`}
-                  fill={p.meta.colorVar}
-                />
-              )}
-              {p.meta.shape === 'circle' && <circle cx={cx} cy={cy} r={r} fill={p.meta.colorVar} />}
-              {p.meta.shape === 'square' && (
-                <rect x={cx - r} y={cy - r} width={r * 2} height={r * 2} rx={1.5} fill={p.meta.colorVar} />
-              )}
-              {p.meta.shape === 'triangle' && (
-                <polygon
-                  points={`${cx},${cy - r - 1} ${cx + r + 1},${cy + r} ${cx - r - 1},${cy + r}`}
-                  fill="var(--surface)"
-                  stroke={p.meta.colorVar}
-                  strokeWidth={2}
-                />
+              {marker.composite ? (
+                <>
+                  <ScatterMarkerShape policy="eig_cost" cx={marker.cx} cy={marker.cy} r={r + 1.4} />
+                  <ScatterMarkerShape policy="eig" cx={marker.cx} cy={marker.cy} r={Math.max(3.4, r - 3.1)} />
+                </>
+              ) : (
+                <ScatterMarkerShape policy={marker.policies[0]} cx={marker.cx} cy={marker.cy} r={r} />
               )}
               <text
-                x={lpos.x}
-                y={lpos.y}
-                textAnchor={lpos.anchor}
+                x={marker.labelX}
+                y={marker.labelY}
+                textAnchor={marker.anchor}
                 className="bm-point-label"
               >
-                {p.meta.shortLabel}
+                {marker.label}
               </text>
             </g>
           );
         })}
       </svg>
       <div className="bm-scatter-readout" aria-live="polite">
-        {activePoint ? (
+        {activeMarker ? (
           <>
-            <strong>{activePoint.meta.label}</strong> &middot;{' '}
-            <span className="mono">{fmtPct2(activePoint.acc)}</span> accuracy &middot;{' '}
-            <span className="mono">{fmtFixed(activePoint.cost, 4)} cr</span>
+            <strong>
+              {activeMarker.policies.map((policy) => POLICY_META[policy].label).join(' and ')}
+            </strong>
+            {activeMarker.composite ? ' share the same aggregate result · ' : ' · '}
+            <span className="mono">{fmtPct2(activeMarker.accuracy)}</span> accuracy &middot;{' '}
+            <span className="mono">{fmtFixed(activeMarker.cost, 4)} cr</span>
           </>
         ) : (
           <span>Hover or focus any marker for exact values.</span>
@@ -322,9 +366,9 @@ export function ForestPlotSvg({
   kind: 'savings' | 'accuracy';
   noninferiorityMargin: number;
 }) {
-  const W = 520;
-  const H = 216;
-  const pad = { top: 34, right: 170, bottom: 34, left: 82 };
+  const W = 600;
+  const H = 228;
+  const pad = { top: 34, right: 214, bottom: 36, left: 88 };
   const pw = W - pad.left - pad.right;
   const ph = H - pad.top - pad.bottom;
 
@@ -379,6 +423,7 @@ export function ForestPlotSvg({
   const sx = (v: number) => pad.left + ((v - xMin) / Math.max(1e-6, xMax - xMin)) * pw;
   const ticks = niceTicks(xMin, xMax, 5);
   const rowH = ph / rows.length;
+  const [hovered, setHovered] = useState<BenchmarkComparator | null>(null);
 
   return (
     <svg
@@ -510,14 +555,26 @@ export function ForestPlotSvg({
               : r.tone === 'inconclusive'
                 ? 'var(--warn)'
                 : 'var(--danger)';
-        const isZeroTie = Math.abs(r.high - r.low) < 1e-12;
+        const isDegenerate = Math.abs(r.high - r.low) < 1e-12;
         const ciText =
           kind === 'savings'
             ? `[${r.low.toFixed(4)}, ${r.high.toFixed(4)}] cr`
             : `[${fmtPpPlain(r.low)}, ${fmtPpPlain(r.high)}]`;
+        const pointText =
+          kind === 'savings' ? `${r.point.toFixed(4)} cr` : fmtPpPlain(r.point);
+        const isHot = hovered === r.ck;
 
         return (
-          <g key={r.ck}>
+          <g
+            key={r.ck}
+            tabIndex={0}
+            className={`bm-forest-row${isHot ? ' is-hot' : ''}`}
+            onMouseEnter={() => setHovered(r.ck)}
+            onMouseLeave={() => setHovered(null)}
+            onFocus={() => setHovered(r.ck)}
+            onBlur={() => setHovered(null)}
+            aria-label={`Versus ${POLICY_META[r.ck].label}: point ${pointText}, interval ${ciText}, ${r.statusLabel}`}
+          >
             <text
               x={pad.left - 10}
               y={cy + 4}
@@ -526,7 +583,16 @@ export function ForestPlotSvg({
             >
               vs. {POLICY_META[r.ck].label}
             </text>
-            {!isZeroTie && (
+            {isDegenerate ? (
+              <line
+                x1={loX}
+                y1={cy - 7}
+                x2={loX}
+                y2={cy + 7}
+                stroke={strokeCol}
+                strokeWidth={2.2}
+              />
+            ) : (
               <>
                 <line
                   x1={loX}
@@ -534,17 +600,21 @@ export function ForestPlotSvg({
                   x2={hiX}
                   y2={cy}
                   stroke={strokeCol}
-                  strokeWidth={2.4}
+                  strokeWidth={isHot ? 3 : 2.2}
                   strokeLinecap="round"
+                  opacity={0.78}
                 />
-                <line x1={loX} y1={cy - 5} x2={loX} y2={cy + 5} stroke={strokeCol} strokeWidth={1.8} />
-                <line x1={hiX} y1={cy - 5} x2={hiX} y2={cy + 5} stroke={strokeCol} strokeWidth={1.8} />
+                <line x1={loX} y1={cy - 6} x2={loX} y2={cy + 6} stroke={strokeCol} strokeWidth={1.8} />
+                <line x1={hiX} y1={cy - 6} x2={hiX} y2={cy + 6} stroke={strokeCol} strokeWidth={1.8} />
               </>
             )}
             <polygon
-              points={`${ptX},${cy - 4.5} ${ptX + 4.5},${cy} ${ptX},${cy + 4.5} ${ptX - 4.5},${cy}`}
-              fill={strokeCol}
+              points={`${ptX},${cy - 5.2} ${ptX + 5.2},${cy} ${ptX},${cy + 5.2} ${ptX - 5.2},${cy}`}
+              fill="var(--surface)"
+              stroke={strokeCol}
+              strokeWidth={1.8}
             />
+            <circle cx={ptX} cy={cy} r={1.7} fill={strokeCol} />
             <text x={W - pad.right + 12} y={cy - 4} className="bm-forest-ci mono">
               {ciText}
             </text>

@@ -25,6 +25,7 @@ import {
   PolicyMarkerSvg,
   TradeoffScatterSvg,
 } from './BenchmarkPrimitives';
+import { ScrollableTable } from './ScrollableTable';
 
 export interface EvidenceViewProps {
   data: BenchmarkResultsResponse;
@@ -119,7 +120,7 @@ export function EvidenceView({
           </div>
         </div>
 
-        <div className="bm-table-scroll">
+        <ScrollableTable label="Paired comparison matrix across eight scenarios">
           <table className="bm-table bm-matrix-table">
             <thead>
               <tr>
@@ -186,7 +187,7 @@ export function EvidenceView({
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
 
         {nonMetList.length > 0 && (
           <p className="bm-quiet-note bm-mt-sm">
@@ -226,13 +227,13 @@ export function EvidenceView({
               Lower cost is demonstrated when the lower bound is strictly <strong>&gt; 0</strong>{' '}
               credits.
             </p>
-            <div className="bm-table-scroll">
+            <ScrollableTable label="Credit savings forest plot">
               <ForestPlotSvg
                 scenario={scenario}
                 kind="savings"
                 noninferiorityMargin={data.noninferiority_margin}
               />
-            </div>
+            </ScrollableTable>
           </div>
 
           <div className="bm-forest-panel">
@@ -242,13 +243,13 @@ export function EvidenceView({
               <strong>&gt; −{data.noninferiority_margin.toFixed(2)}</strong> (&gt; −{niPp} percentage
               points).
             </p>
-            <div className="bm-table-scroll">
+            <ScrollableTable label="Accuracy difference forest plot">
               <ForestPlotSvg
                 scenario={scenario}
                 kind="accuracy"
                 noninferiorityMargin={data.noninferiority_margin}
               />
-            </div>
+            </ScrollableTable>
           </div>
         </div>
 
@@ -265,7 +266,7 @@ export function EvidenceView({
           <span className="bm-accordion-hint">{SCENARIO_META[scenario.scenario].shortTitle}</span>
         </summary>
         <div className="bm-accordion-body">
-          <div className="bm-table-scroll">
+          <ScrollableTable label="Results by circuit condition">
             <table className="bm-table">
               <thead>
                 <tr>
@@ -309,7 +310,7 @@ export function EvidenceView({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollableTable>
           <p className="bm-quiet-note bm-mt-sm">
             No confidence intervals are available at the subgroup level.
           </p>
@@ -338,7 +339,7 @@ export function EvidenceView({
               <p className="bm-chart-caption">
                 Median (p50) and 95th percentile (p95) per controller step.
               </p>
-              <div className="bm-table-scroll">
+              <ScrollableTable label="Warm controller timing table">
                 <table className="bm-table bm-table--compact">
                   <thead>
                     <tr>
@@ -373,7 +374,7 @@ export function EvidenceView({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollableTable>
               <p className="bm-quiet-note bm-mt-sm">
                 In-process controller timing on warmed runs — not web request latency. Probe
                 selection excludes final stop checks. Percentiles cannot be added together.
