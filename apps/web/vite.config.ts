@@ -3,7 +3,22 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'circuitmedic-production',
+      apply: 'build',
+      config: () => ({
+        define: {
+          'import.meta.env.VITE_API_MODE': JSON.stringify('api'),
+          'import.meta.env.VITE_API_BASE_URL': JSON.stringify(''),
+        },
+      }),
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'api-build.txt', source: 'same-origin-v1' });
+      },
+    },
+  ],
   build: {
     rollupOptions: {
       output: {
