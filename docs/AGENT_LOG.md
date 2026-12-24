@@ -1,5 +1,8 @@
 # Engineering log
 ## Codex
+2026-12-24 PET - 7C-D04 approved. Separate CircuitMedic Hobby workspace verified cardless with zero unbilled charges. My Workspace unchanged. Private integration sync authorized including prior hold records.
+- e34d62ff432b7484b38cb175ed62e81fbeb91f27 migrates first-party terms to LicenseRef-MITNC-1.1. Upstream v1.1 blob 93d2763e0ca6c22aae79821a3adb3cceaa22810d with holder substitution only. LE0ST sole Git author, AI assistance credited, no separate human grant found. Third-party notices, historical grants and freezes preserved. License SHA-256 3ab0272a2ce0422d48ead014af33798ebcac51454e0871378aa8cff6ede9f31b. No dependency changes. Build and 72 Vitest checks passed. Protected paths unchanged against 1412bbf. Verified final.json SHA-256 51f2ccda987fadfc424bad42ea26ee1731d5b781fbe835725aa3d64a456273e6. No experimental execution.
+
 2026-12-24 PET - Phase 7C decisions D01-D03 approved. Created private LE0ST/CircuitMedic and configured origin. Verified only integration at 1412bbf1bd184a91ddc42b7c023da51a8893d428 on GitHub, no tags. Local log updates excluded. No main or science changes.
 - HOLD before provisioning. My Workspace billing explicitly warns of overage charges and has an active payment method. No enforceable zero-cost outbound transfer cap verified. No service created, no public validation, no billing changes. Private evidence in sibling CircuitMedic-QA-7C/billing-hold.md.
 
