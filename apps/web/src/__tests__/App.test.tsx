@@ -1,6 +1,6 @@
 // Integration tests using pre-scripted FIXTURES (not live backend responses).
 // Live backend E2E validation is performed separately via Chromium CDP.
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -17,17 +17,29 @@ import { NEGATIVE_ESTIMATE_WARNING } from '../utils/format';
 
 describe('App 3D-3C integration flows (fixture mode)', () => {
   it('completes the full 8-stage Guided Lesson with anti-leak protection before Compare answer', async () => {
-    const user = userEvent.setup();
-    render(
-      <App
-        client={new FixtureLabApiClient()}
-        educationClient={new FixtureEducationApiClient()}
-        initialStage="welcome"
-      />,
-    );
+    // Fixture requests resolve in microtasks. Flush them before querying instead
+    // of repeatedly serializing the complete board while an update is pending.
+    const click = async (control: HTMLElement) => {
+      expect(control).toBeEnabled();
+      await act(async () => { fireEvent.click(control); });
+    };
+    const advance = () => {
+      const next = screen.getByTestId('guided-next-btn');
+      expect(next).toBeEnabled();
+      fireEvent.click(next);
+    };
+    await act(async () => {
+      render(
+        <App
+          client={new FixtureLabApiClient()}
+          educationClient={new FixtureEducationApiClient()}
+          initialStage="welcome"
+        />,
+      );
+    });
 
     // Welcome view: clean editorial entry, zero residual HUD, simplified hint, no Live API pill
-    expect(await screen.findByTestId('welcome-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('welcome-overlay')).toBeInTheDocument();
     expect(screen.getByText('Learn to diagnose circuits.')).toBeInTheDocument();
     expect(screen.getByText(/Drag to rotate · Scroll to zoom/i)).toBeInTheDocument();
     expect(screen.queryByText(/Switch Light\/Dark/i)).not.toBeInTheDocument();
@@ -36,74 +48,77 @@ describe('App 3D-3C integration flows (fixture mode)', () => {
     expect(screen.queryByTestId('budget-display')).not.toBeInTheDocument();
 
     // Enter Guided Lesson -> Stage 1 Understand (no duplicate rail numbering)
-    await user.click(screen.getByTestId('start-guided-btn'));
-    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
-    const stage1Btn = screen.getByRole('button', { name: /Understand/i });
+    const lesson = () => within(document.querySelector<HTMLElement>('.guided-panel')!);
+    await click(screen.getByTestId('start-guided-btn'));
+    expect(lesson().getByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    // Limit accessible-name calculation to the current lesson, excluding the PCB and navigation.
+    const stage1Btn = document.querySelector<HTMLButtonElement>('[data-stage-btn="1"]')!;
+    expect(stage1Btn).toHaveAccessibleName(/Understand/i);
     expect(stage1Btn.textContent).not.toMatch(/1\s+1\s+Understand/);
 
     // Complete Stage 1 quick check -> Stage 2 Predict
-    await user.click(screen.getByRole('button', { name: 'TP-A (Node A)' }));
-    await user.click(screen.getByTestId('guided-next-btn'));
-    expect(await screen.findByText('Form a prediction first')).toBeInTheDocument();
+    fireEvent.click(lesson().getByText('TP-A (Node A)'));
+    advance();
+    expect(lesson().getByText('Form a prediction first')).toBeInTheDocument();
 
     // Stage 2 prediction -> Stage 3 Measure (no posterior or dominant leak!)
-    await user.click(screen.getByRole('button', { name: /Yes, different/i }));
-    await user.click(screen.getByTestId('guided-next-btn'));
-    expect(await screen.findByText('Measure the output')).toBeInTheDocument();
+    fireEvent.click(lesson().getByText('Yes, different'));
+    advance();
+    expect(lesson().getByText('Measure the output')).toBeInTheDocument();
     expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
 
     // Measure M02 -> still suppressed on Stage 3 until advancing to Stage 4
-    await user.click(screen.getByTestId('guided-measure-m02'));
-    expect((await screen.findAllByText('0.3148 V')).length).toBeGreaterThanOrEqual(1);
+    await click(screen.getByTestId('guided-measure-m02'));
+    expect(screen.getAllByText('0.3148 V').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
     expect(screen.getByTestId('budget-display')).toHaveTextContent('Credits: 5 / 6');
 
     // Stage 4 Ambiguity: tied H1/H2 shown neutrally
-    await user.click(screen.getByTestId('guided-next-btn'));
-    expect(await screen.findByTestId('ambiguity-callout')).toHaveTextContent('R1 + R2');
+    advance();
+    expect(screen.getByTestId('ambiguity-callout')).toHaveTextContent('R1 + R2');
     expect(screen.getAllByText(/Equally likely/i).length).toBeGreaterThanOrEqual(2);
 
     // Stage 5 Investigate: optional Output · 500 Hz (M01) keeps tie, suggestion is voluntary, Node A · 1.59 kHz (M05) advances to Compare
-    await user.click(screen.getByTestId('guided-next-btn'));
+    advance();
     expect(screen.queryByText(/authorized by the backend/i)).not.toBeInTheDocument();
-    await user.click(document.querySelector('[data-measurement-id="M01"]') as HTMLButtonElement);
-    expect(await screen.findByTestId('budget-display')).toHaveTextContent('Credits: 4 / 6');
-    await user.click(screen.getByTestId('toggle-suggestion-btn'));
-    expect(await screen.findByText(/Unlike the output, internal Node A/i)).toBeInTheDocument();
-    await user.click(document.querySelector('[data-measurement-id="M05"]') as HTMLButtonElement);
+    await click(document.querySelector('[data-measurement-id="M01"]') as HTMLButtonElement);
+    expect(screen.getByTestId('budget-display')).toHaveTextContent('Credits: 4 / 6');
+    await click(screen.getByTestId('toggle-suggestion-btn'));
+    expect(screen.getByText(/Unlike the output, internal Node A/i)).toBeInTheDocument();
+    await click(document.querySelector('[data-measurement-id="M05"]') as HTMLButtonElement);
 
     // Stage 6 Compare BEFORE answer: posterior/entropy/Ready status MUST be hidden!
     expect(
-      await screen.findByText('Compare predictions against what we observed'),
+      lesson().getByText('Compare predictions against what we observed'),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('posterior-chart')).not.toBeInTheDocument();
     expect(screen.getByTestId('session-status')).not.toHaveTextContent(/Ready to diagnose/i);
     expect(screen.getByTestId('guided-next-btn')).toBeDisabled();
 
     // Answer Compare -> reveals real posterior and rounded-percentage caveat
-    await user.click(screen.getByRole('button', { name: /R2 doubled \(second resistor\)/i }));
-    expect(await screen.findByTestId('posterior-chart')).toBeInTheDocument();
+    fireEvent.click(lesson().getByText(/R2 doubled \(second resistor\)/i, { selector: '.choice-btn-row' }));
+    expect(screen.getByTestId('posterior-chart')).toBeInTheDocument();
     expect(screen.getByTestId('compare-feedback')).toHaveTextContent(/Matches the evidence/i);
     expect(screen.getByTestId('rounding-caveat')).toHaveTextContent(/not absolute certainty/i);
 
     // Stage 7 Diagnose: starts EMPTY, requires explicit selection + confirmation
-    await user.click(screen.getByTestId('guided-next-btn'));
-    const select = await screen.findByLabelText(/Select explanation/i);
+    advance();
+    const select = screen.getByLabelText(/Select explanation/i);
     expect(select).toHaveDisplayValue('Select your diagnosis');
     expect(screen.getByTestId('diagnose-btn')).toBeDisabled();
 
-    await user.selectOptions(select, 'H2');
-    await user.click(screen.getByTestId('diagnose-btn'));
-    await user.click(await screen.findByTestId('confirm-diagnosis-btn'));
+    fireEvent.change(select, { target: { value: 'H2' } });
+    await click(screen.getByTestId('diagnose-btn'));
+    await click(screen.getByTestId('confirm-diagnosis-btn'));
 
     // Stage 8 Review: terminal outcome revealed without raw H2 in verdict banner; verbatim explanation in Technical details
-    const outcome = await screen.findByTestId('outcome-panel');
+    const outcome = screen.getByTestId('outcome-panel');
     expect(outcome).toHaveTextContent('Correct Diagnosis');
     expect(outcome).toHaveTextContent('R2 doubled');
     expect(outcome.querySelector('.verdict-banner')?.textContent ?? '').not.toMatch(/\bH[0-4]\b/);
 
-    await user.click(screen.getByRole('button', { name: /Start New Case/i }));
-    expect(await screen.findByText('Meet the Sallen-Key board')).toBeInTheDocument();
+    await click(within(outcome).getByText(/Start New Case/i));
+    expect(lesson().getByText('Meet the Sallen-Key board')).toBeInTheDocument();
   });
 
   it('draws catalog diagnosis_threshold dynamically in Free Practice', async () => {
