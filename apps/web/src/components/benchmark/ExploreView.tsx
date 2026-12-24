@@ -173,19 +173,6 @@ export function ExploreView({
   const ctxCopy = buildContextCopy(scenario, data);
   const activeMetricMeta = METRIC_TABS.find((t) => t.id === metric) ?? METRIC_TABS[0];
 
-  const handleScenarioKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    ids: readonly BenchmarkScenarioId[],
-    idx: number,
-  ) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const nextIdx =
-      e.key === 'ArrowRight' ? (idx + 1) % ids.length : (idx - 1 + ids.length) % ids.length;
-    const nextId = ids[nextIdx];
-    onSelectScenario(nextId);
-  };
-
   const rows: BarDatum[] = POLICY_DISPLAY_ORDER.map((pk) => {
     const m = scenario.metrics[pk];
     if (metric === 'accuracy') {
@@ -258,7 +245,7 @@ export function ExploreView({
           role="tablist"
           aria-label="Simulated operating conditions"
         >
-          {PRIMARY_CONDITION_IDS.map((id, idx) => {
+          {PRIMARY_CONDITION_IDS.map((id) => {
             const s = byId.get(id);
             if (!s) return null;
             const meta = SCENARIO_META[id];
@@ -271,7 +258,6 @@ export function ExploreView({
                 aria-selected={selected}
                 className={`bm-condition-card${selected ? ' is-selected' : ''}`}
                 onClick={() => onSelectScenario(id)}
-                onKeyDown={(e) => handleScenarioKeyDown(e, PRIMARY_CONDITION_IDS, idx)}
                 data-scenario-id={id}
               >
                 <span className="bm-condition-head">
@@ -308,7 +294,7 @@ export function ExploreView({
             role="tablist"
             aria-label="Additional sensitivity scenarios"
           >
-            {EXTRA_SCENARIO_IDS.map((id, idx) => {
+            {EXTRA_SCENARIO_IDS.map((id) => {
               const s = byId.get(id);
               if (!s) return null;
               const meta = SCENARIO_META[id];
@@ -321,7 +307,6 @@ export function ExploreView({
                   aria-selected={selected}
                   className={`bm-condition-card bm-condition-card--extra${selected ? ' is-selected' : ''}`}
                   onClick={() => onSelectScenario(id)}
-                  onKeyDown={(e) => handleScenarioKeyDown(e, EXTRA_SCENARIO_IDS, idx)}
                   data-scenario-id={id}
                 >
                   <span className="bm-condition-title">{meta.title}</span>

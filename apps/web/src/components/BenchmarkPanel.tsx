@@ -86,8 +86,11 @@ export function BenchmarkPanel({
   }, [client]);
 
   useEffect(() => {
-    void loadResults();
+    // A discarded StrictMode mount should not start a network request.
+    let current = true;
+    queueMicrotask(() => { if (current) void loadResults(); });
     return () => {
+      current = false;
       abortRef.current?.abort();
     };
   }, [loadResults]);
@@ -100,14 +103,25 @@ export function BenchmarkPanel({
     setIndicator({ left: active.offsetLeft, width: active.offsetWidth });
   }, [view, state.kind]);
 
-  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const nextIdx =
-      e.key === 'ArrowRight'
-        ? (idx + 1) % VIEW_TABS.length
-        : (idx - 1 + VIEW_TABS.length) % VIEW_TABS.length;
-    setView(VIEW_TABS[nextIdx].id);
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const current = event.target;
+    if (!(current instanceof HTMLButtonElement) || current.getAttribute('role') !== 'tab') return;
+    const group = current.closest('[role="tablist"]');
+    if (!group) return;
+    const tabs = Array.from(group.querySelectorAll<HTMLButtonElement>('button[role="tab"]:enabled'));
+    const index = tabs.indexOf(current);
+    if (index < 0) return;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight': next = (index + 1) % tabs.length; break;
+      case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    tabs[next].focus();
+    tabs[next].click();
   };
 
   const primaryScenario =
@@ -116,7 +130,7 @@ export function BenchmarkPanel({
       : null;
 
   return (
-    <div className="bm-page" aria-labelledby="benchmark-heading">
+    <div className="bm-page" onKeyDown={handleTabKeyDown} aria-labelledby="benchmark-heading">
       <div className="bm-shell">
         <nav className="bm-subnav" aria-label="Benchmark views">
           <div className="bm-tabs" ref={tabBarRef} role="tablist">
@@ -130,7 +144,7 @@ export function BenchmarkPanel({
                 }}
               />
             )}
-            {VIEW_TABS.map((t, idx) => (
+            {VIEW_TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -139,7 +153,7 @@ export function BenchmarkPanel({
                 aria-selected={view === t.id}
                 className={`bm-tab${view === t.id ? ' is-active' : ''}`}
                 onClick={() => setView(t.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                tabIndex={view === t.id ? 0 : -1}
               >
                 {t.label}
               </button>

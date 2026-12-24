@@ -1547,3 +1547,20 @@
     grid-template-columns: 1fr;
   }
 }
+
+.bm-page :is(button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.bm-svg--forest.is-compact {
+  max-width: 360px;
+  margin-inline: auto;
+}
+
+.bm-svg--forest.is-compact text {
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}

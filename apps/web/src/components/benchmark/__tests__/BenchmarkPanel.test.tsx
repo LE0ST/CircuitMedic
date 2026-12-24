@@ -256,6 +256,18 @@ describe('Benchmark API v1.0.0 validator & BenchmarkPanel (FASE 6C)', () => {
     expect(within(matrix).getByText('Normal conditions')).toBeInTheDocument();
   });
 
+  it('moves focus with the selected view and scenario', async () => {
+    const user = userEvent.setup();
+    render(<BenchmarkPanel benchmarkClient={{ mode: 'api', getResults: async () => makeResultsFixture() }} />);
+    await screen.findByTestId('benchmark-view-overview');
+    screen.getByRole('tab', { name: 'Overview' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Explore', selected: true })).toHaveFocus();
+    screen.getByRole('tab', { name: /Normal conditions/i }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /Component variation/i, selected: true })).toHaveFocus();
+  });
+
   it('displays N/A for null selective_accuracy on Coverage metric', async () => {
     const user = userEvent.setup();
     const client: BenchmarkApiClient = {

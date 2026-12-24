@@ -181,7 +181,9 @@ function ScatterMarkerShape({
 }
 
 export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }) {
-  const [hovered, setHovered] = useState<string | null>(null);
+  const [pointerMarker, setPointerMarker] = useState<string | null>(null);
+  const [focusedMarker, setFocusedMarker] = useState<string | null>(null);
+  const hovered = pointerMarker ?? focusedMarker;
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [chartWidth, setChartWidth] = useState(560);
 
@@ -219,7 +221,7 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         className={`bm-svg bm-svg--scatter${layout.mobile ? ' bm-svg--scatter-mobile' : ''}`}
-        role="img"
+        role="group"
         aria-label={`Accuracy versus mean cost scatter plot for ${scenario.scenario}`}
       >
         <rect
@@ -327,16 +329,20 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
               key={key}
               tabIndex={0}
               className={`bm-scatter-point${isHot ? ' is-hot' : ''}${dim ? ' is-dim' : ''}`}
-              onMouseEnter={() => setHovered(key)}
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(key)}
-              onBlur={() => setHovered(null)}
+              onClick={(e) => e.currentTarget.focus()}
+              onMouseEnter={() => setPointerMarker(key)}
+              onMouseLeave={() => setPointerMarker(null)}
+              onFocus={() => {
+                setPointerMarker(null);
+                setFocusedMarker(key);
+              }}
+              onBlur={() => setFocusedMarker(null)}
               aria-label={aria}
             >
               <circle
                 cx={marker.cx}
                 cy={marker.cy}
-                r={Math.max(16, r + 8)}
+                r={Math.max(18, r + 8)}
                 fill="transparent"
               />
               {marker.composite ? (
@@ -370,7 +376,7 @@ export function TradeoffScatterSvg({ scenario }: { scenario: BenchmarkScenario }
             <span className="mono">{fmtFixed(activeMarker.cost, 4)} cr</span>
           </>
         ) : (
-          <span>Hover or focus any marker for exact values.</span>
+          <span>Tap or focus any marker for exact values.</span>
         )}
       </div>
     </div>
@@ -386,9 +392,22 @@ export function ForestPlotSvg({
   kind: 'savings' | 'accuracy';
   noninferiorityMargin: number;
 }) {
-  const W = 600;
-  const H = 228;
-  const pad = { top: 34, right: 214, bottom: 36, left: 88 };
+  const chart = useRef<SVGSVGElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const host = chart.current?.parentElement;
+    if (!host || typeof ResizeObserver === 'undefined') return;
+    const update = () => setCompact(host.clientWidth < 510);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
+  const W = compact ? 280 : 600;
+  const H = compact ? 354 : 228;
+  const pad = compact
+    ? { top: 44, right: 28, bottom: 30, left: 30 }
+    : { top: 34, right: 214, bottom: 36, left: 88 };
   const pw = W - pad.left - pad.right;
   const ph = H - pad.top - pad.bottom;
 
@@ -441,15 +460,16 @@ export function ForestPlotSvg({
   const xMin = minVal - span * 0.1;
   const xMax = maxVal + span * 0.12;
   const sx = (v: number) => pad.left + ((v - xMin) / Math.max(1e-6, xMax - xMin)) * pw;
-  const ticks = niceTicks(xMin, xMax, 5);
+  const ticks = niceTicks(xMin, xMax, compact ? 3 : 5);
   const rowH = ph / rows.length;
   const [hovered, setHovered] = useState<BenchmarkComparator | null>(null);
 
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className="bm-svg bm-svg--forest"
-      role="img"
+      ref={chart}
+      className={compact ? 'bm-svg bm-svg--forest is-compact' : 'bm-svg bm-svg--forest'}
+      role="group"
       aria-label={
         kind === 'savings'
           ? 'Paired 95 percent confidence intervals for credit savings'
@@ -533,7 +553,7 @@ export function ForestPlotSvg({
             opacity={0.75}
           />
           <text
-            x={sx(0) + 5}
+            x={compact ? Math.min(W - 56, sx(0)) : sx(0) + 5}
             y={pad.top - 12}
             textAnchor="start"
             className="bm-ref-label"
@@ -551,9 +571,9 @@ export function ForestPlotSvg({
             strokeDasharray="4 3"
           />
           <text
-            x={sx(-noninferiorityMargin) - 5}
-            y={pad.top - 12}
-            textAnchor="end"
+            x={compact ? sx(-noninferiorityMargin) : sx(-noninferiorityMargin) - 5}
+            y={compact ? 13 : pad.top - 12}
+            textAnchor={compact ? 'middle' : 'end'}
             className="bm-ref-label"
             fill="var(--accent)"
           >
@@ -596,9 +616,9 @@ export function ForestPlotSvg({
             aria-label={`Versus ${POLICY_META[r.ck].label}: point ${pointText}, interval ${ciText}, ${r.statusLabel}`}
           >
             <text
-              x={pad.left - 10}
-              y={cy + 4}
-              textAnchor="end"
+              x={compact ? 8 : pad.left - 10}
+              y={compact ? cy - 16 : cy + 4}
+              textAnchor={compact ? 'start' : 'end'}
               className="bm-forest-row-label"
             >
               vs. {POLICY_META[r.ck].label}
@@ -635,10 +655,10 @@ export function ForestPlotSvg({
               strokeWidth={1.8}
             />
             <circle cx={ptX} cy={cy} r={1.7} fill={strokeCol} />
-            <text x={W - pad.right + 12} y={cy - 4} className="bm-forest-ci mono">
+            <text x={compact ? 8 : W - pad.right + 12} y={compact ? cy + 23 : cy - 4} className="bm-forest-ci mono">
               {ciText}
             </text>
-            <text x={W - pad.right + 12} y={cy + 12} className="bm-forest-status" fill={strokeCol}>
+            <text x={compact ? 8 : W - pad.right + 12} y={compact ? cy + 39 : cy + 12} className="bm-forest-status" fill={strokeCol}>
               {r.statusLabel}
             </text>
           </g>
