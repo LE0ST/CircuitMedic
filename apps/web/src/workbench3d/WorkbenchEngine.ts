@@ -40,6 +40,7 @@ export interface WorkbenchEngineCallbacks {
   onSelectComponent?: (partId: DiagnosableComponentId) => void;
   onMetrics?: (metrics: Workbench3DMetrics) => void;
   onResolvedQualityChange?: (quality: ResolvedGraphicsQuality) => void;
+  onRecoveryFailed?: () => void;
   onVisibleFrame?: () => void;
 }
 
@@ -201,8 +202,8 @@ export class WorkbenchEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
-  private readonly pmrem: THREE.PMREMGenerator;
-  private readonly envRT: THREE.WebGLRenderTarget;
+  private pmrem: THREE.PMREMGenerator;
+  private envRT: THREE.WebGLRenderTarget;
   private readonly matTextureLight: THREE.CanvasTexture;
   private readonly matTextureDark: THREE.CanvasTexture;
   private readonly woodBenchTextures: BenchSurfaceTextures;
@@ -479,6 +480,8 @@ export class WorkbenchEngine {
     this.controls.addEventListener('change', this.handleControlChange);
     this.controls.addEventListener('start', this.handleUserOrbitStart);
     const dom = this.renderer.domElement;
+    dom.addEventListener('webglcontextlost', this.onContextLost);
+    dom.addEventListener('webglcontextrestored', this.onContextRestored);
     dom.addEventListener('pointermove', this.handlePointerMove);
     dom.addEventListener('pointerdown', this.handlePointerDown);
     dom.addEventListener('pointerup', this.handlePointerUp);
@@ -935,18 +938,57 @@ export class WorkbenchEngine {
     this.callbacks.onHover?.(null);
   }
 
+  private contextLost = false;
+  private rebuildLighting = false;
+  private awaitingFrame = false;
+  private recoveryTimer?: number;
+
+  private clearRecoveryTimer(): void {
+    window.clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = undefined;
+  }
+
+  private onContextLost = (event: Event) => {
+    event.preventDefault();
+    if (this.contextLost || this.disposed) return;
+    this.contextLost = true;
+    this.suspendHiddenActivity();
+    this.recoveryTimer = window.setTimeout(() => {
+      if (this.contextLost && !this.disposed) this.callbacks.onRecoveryFailed?.();
+    }, 10000);
+  };
+
+  private onContextRestored = () => {
+    if (!this.contextLost || this.disposed) return;
+    this.clearRecoveryTimer();
+    this.contextLost = false;
+    // Three restores the context, but generated render targets have lost their pixels.
+    this.rebuildLighting = true;
+    if (!this.snapshot.isHidden) this.resumeVisibleActivity();
+  };
+
+  private restoreLighting(): void {
+    this.envRT.dispose();
+    this.pmrem.dispose();
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    try {
+      this.envRT = this.pmrem.fromScene(room, 0.04);
+    } finally {
+      room.dispose();
+    }
+    this.scene.environment = QUALITY_PROFILES[this.resolvedQuality].ibl ? this.envRT.texture : null;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = this.shadowsEnabled;
+  }
+
   private resumeVisibleActivity(): void {
+    if (this.contextLost) return;
     this.controls.enabled = true;
     this.renderer.domElement.style.pointerEvents = '';
     this.renderer.domElement.style.cursor = 'grab';
-    this.syncContainerSize(false);
-    if (this.lastSize.width >= 10 && this.lastSize.height >= 10) {
-      const frameStart = performance.now();
-      this.renderer.render(this.scene, this.camera);
-      this.renderCount += 1;
-      this.recordMetrics(performance.now() - frameStart, 0, frameStart, false, true);
-    }
-    this.callbacks.onVisibleFrame?.();
+    // Coalesce snapshot and resize work into the first visible frame.
+    this.awaitingFrame = true;
     this.requestRender();
   }
 
@@ -1127,7 +1169,7 @@ export class WorkbenchEngine {
   }
 
   private handlePointerMove = (event: PointerEvent) => {
-    if (this.disposed || this.snapshot.isHidden) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden) return;
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
@@ -1207,7 +1249,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerDown = (event: PointerEvent) => {
-    if (this.disposed || this.snapshot.isHidden || event.button !== 0) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden || event.button !== 0) return;
     this.pointerDownPos.set(event.clientX, event.clientY);
     this.setPointerFromEvent(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -1230,7 +1272,7 @@ export class WorkbenchEngine {
   };
 
   private handlePointerUp = (event: PointerEvent) => {
-    if (this.disposed || this.snapshot.isHidden) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden) return;
 
     if (this.isDraggingProbe) {
       const distA = this.probePos.distanceTo(this.pcb.tpAWorld);
@@ -1320,7 +1362,7 @@ export class WorkbenchEngine {
   };
 
   private syncContainerSize(renderImmediately: boolean): boolean {
-    if (this.disposed) return false;
+    if (this.disposed || this.contextLost) return false;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (width < 10 || height < 10) {
@@ -1355,7 +1397,7 @@ export class WorkbenchEngine {
       this.renderer.shadowMap.needsUpdate = true;
     }
 
-    if (renderImmediately && !this.snapshot.isHidden) {
+    if (renderImmediately && !this.awaitingFrame && !this.snapshot.isHidden) {
       const willUpdateShadow = this.shadowsEnabled && this.renderer.shadowMap.needsUpdate;
       const frameStart = performance.now();
       this.renderer.render(this.scene, this.camera);
@@ -1373,7 +1415,7 @@ export class WorkbenchEngine {
   }
 
   private scheduleNextFrame(): void {
-    if (this.disposed || this.snapshot.isHidden || this.rafId !== null) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden || this.rafId !== null) return;
     this.pendingRafCount += 1;
     if (this.pendingRafCount > this.maxConcurrentRaf) {
       this.maxConcurrentRaf = this.pendingRafCount;
@@ -1382,7 +1424,7 @@ export class WorkbenchEngine {
   }
 
   private requestRender(): void {
-    if (this.disposed || this.snapshot.isHidden) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden) return;
     if (this.idlePulseTimer !== null) {
       window.clearTimeout(this.idlePulseTimer);
       this.idlePulseTimer = null;
@@ -1395,10 +1437,11 @@ export class WorkbenchEngine {
   private tick = (now: number) => {
     this.rafId = null;
     this.pendingRafCount = Math.max(0, this.pendingRafCount - 1);
-    if (this.disposed || this.snapshot.isHidden) return;
+    if (this.disposed || this.contextLost || this.snapshot.isHidden) return;
 
     this.isTicking = true;
     try {
+      if (this.rebuildLighting) this.restoreLighting();
       this.syncContainerSize(false);
 
       const wallNow = performance.now();
@@ -1501,7 +1544,12 @@ export class WorkbenchEngine {
         this.shadowUpdateCount += 1;
       }
       this.renderCount += 1;
-      this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion);
+      this.rebuildLighting = false;
+      this.recordMetrics(renderMs, rawDt * 1000, now, activeMotion, this.awaitingFrame);
+      if (this.awaitingFrame) {
+        this.awaitingFrame = false;
+        this.callbacks.onVisibleFrame?.();
+      }
 
       if (activeMotion) {
         this.scheduleNextFrame();
@@ -1513,6 +1561,9 @@ export class WorkbenchEngine {
           }, profile.idlePulseMs);
         }
       }
+    } catch (error) {
+      if (!this.rebuildLighting) throw error;
+      this.callbacks.onRecoveryFailed?.();
     } finally {
       this.isTicking = false;
     }
@@ -1714,7 +1765,11 @@ export class WorkbenchEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.clearRecoveryTimer();
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     liveEngineCount = Math.max(0, liveEngineCount - 1);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);

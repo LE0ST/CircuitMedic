@@ -164,7 +164,7 @@ export function Workbench3D({
   };
 
   useEffect(() => {
-    if (!webglSupported || !mountRef.current) {
+    if (webglFailed || !webglSupported || !mountRef.current) {
       return;
     }
     let cancelled = false;
@@ -208,6 +208,7 @@ export function Workbench3D({
               callbacksRef.current.onResolvedQualityChange?.(q);
             }
           },
+          onRecoveryFailed: () => { if (!cancelled) setWebglFailed(true); },
           onVisibleFrame: () => callbacksRef.current.onVisibleFrame?.(),
         });
         engineRef.current = instance;
@@ -231,7 +232,7 @@ export function Workbench3D({
       engineRef.current = null;
       setEngineReady(false);
     };
-  }, [webglSupported]);
+  }, [webglSupported, webglFailed]);
 
   useEffect(() => {
     engineRef.current?.updateSnapshot({
