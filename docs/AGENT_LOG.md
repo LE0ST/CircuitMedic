@@ -1,5 +1,8 @@
 # Engineering log
 ## Codex
+2026-12-24 PET - Phase 7C decisions D01-D03 approved. Created private LE0ST/CircuitMedic and configured origin. Verified only integration at 1412bbf1bd184a91ddc42b7c023da51a8893d428 on GitHub, no tags. Local log updates excluded. No main or science changes.
+- HOLD before provisioning. My Workspace billing explicitly warns of overage charges and has an active payment method. No enforceable zero-cost outbound transfer cap verified. No service created, no public validation, no billing changes. Private evidence in sibling CircuitMedic-QA-7C/billing-hold.md.
+
 2026-12-24 PET - Phase 7C preflight HOLD. Leonardo accepted 7B with observations and authorized only the approved release 1412bbf1bd184a91ddc42b7c023da51a8893d428 for no-charge Render Free deployment via an existing authorized private repository. Do not push this later log entry as the release.
 - Clean integration at preflight. No configured remote or matching authorized private GitHub repository identified. No Render workspace selected. Owner decisions needed on Git destination, workspace and read-only billing review before provisioning. No remote writes, charges, deployment, public tests or submission.
 - Checked all 86 reachable commits for common credential patterns (no matches), author metadata and local paths in CALIBRATION, CALIBRATION_REVIEW and FREEZE_B. Keep research private. Five npm development findings are installed at build time but test tools are not launched by the release commands. Blueprint validated against current public schema. Local readiness passed. Tracked scientific export SHA-256 51f2ccda987fadfc424bad42ea26ee1731d5b781fbe835725aa3d64a456273e6 unchanged. No experiments. Evidence in sibling CircuitMedic-QA-7C.
