@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
 import { useCallback, useEffect, useState } from 'react';
 
 export type ThemePref = 'light' | 'dark' | 'system';

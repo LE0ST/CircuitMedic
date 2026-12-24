@@ -1,4 +1,4 @@
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 import { useState } from 'react';
 import type {
   CatalogResponse,

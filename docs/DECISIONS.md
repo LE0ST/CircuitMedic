@@ -3,3 +3,5 @@ D01 CircuitMedic. D02 AI + Education active diagnosis lab. D03 ideal unity Salle
 M0 exposes diagnosis_threshold and uppercase node identifiers. CM01–04 covered in MATH, EXPERIMENTS and ROADMAP.
 
 2026-12-20 PET D12 amended by Leonardo. Use MIT + NO CLAUDE License (MITNC-1.0) for new CircuitMedic revisions. SPDX expression LicenseRef-MITNC-1.0. Source https://github.com/the-shop/mitnc/blob/main/LICENSE. Third-party licenses remain unchanged.
+
+2026-12-24 PET D12 amended by Leonardo for new first-party releases. MIT + No Capture License (LicenseRef-MITNC-1.1), https://github.com/the-shop/mitnc/blob/v1.1/LICENSE. Earlier grants, frozen records and third-party terms remain unchanged.

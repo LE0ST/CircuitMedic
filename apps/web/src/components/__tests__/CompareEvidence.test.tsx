@@ -1,4 +1,4 @@
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TEST_NOMINAL_SIGNATURES_FIXTURE } from '../../api/educationClient';

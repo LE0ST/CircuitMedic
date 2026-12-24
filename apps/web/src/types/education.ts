@@ -1,5 +1,5 @@
 // Exact runtime types & validator for contracts/education.openapi.json v1.0.0
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { HypothesisId, MeasurementId } from './api';
 

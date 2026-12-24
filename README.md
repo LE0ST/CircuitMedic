@@ -86,4 +86,4 @@ The excluded test creates bootstrap samples. The release checks reuse the accept
 
 Leonardo Yactayo designed and led CircuitMedic. AI-assisted engineering included Codex for scientific implementation, API and integration, Antigravity for the frontend, and Grok Build for independent validation and frontend refinements.
 
-Copyright © 2026 Leonardo Yactayo. [MIT + NO CLAUDE License](LICENSE), SPDX `LicenseRef-MITNC-1.0`. Preserve the notice and exclusions. React, React DOM, Scheduler and Three.js retain their MIT terms. IBM Plex Sans and Mono retain the SIL Open Font License 1.1. See [third-party notices](apps/web/public/THIRD_PARTY_NOTICES.txt). Python packages retain their upstream licenses.
+Copyright © 2026 Leonardo Yactayo. [MIT + No Capture License](LICENSE), SPDX `LicenseRef-MITNC-1.1`. Source-available, not OSI open source. Preserve the full license, notices and exclusions. React, React DOM, Scheduler and Three.js retain their MIT terms. IBM Plex Sans and Mono retain the SIL Open Font License 1.1. See [third-party notices](apps/web/public/THIRD_PARTY_NOTICES.txt). Python packages retain their upstream licenses.

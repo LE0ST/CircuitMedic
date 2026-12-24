@@ -1,4 +1,4 @@
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_CATALOG } from '../../api/fixtureClient';
 import type { MeasurementRecord, Outcome, SessionState } from '../../types/api';

@@ -1,5 +1,5 @@
 // Exact runtime-validated TypeScript definitions matching contracts/benchmark.openapi.json v1.0.0.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { BenchmarkPolicy, HypothesisId } from './api';
 

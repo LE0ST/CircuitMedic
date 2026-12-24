@@ -1,6 +1,6 @@
 // FASE 6C — Calm, single-chart interactive Explore view.
 // One main visualization at a time, zero pseudo-temporal lines, exact dynamic values.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import { useEffect, useRef, useState } from 'react';
 import type {

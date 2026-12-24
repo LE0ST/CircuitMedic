@@ -1,6 +1,6 @@
 // CompareEvidence: dynamic nominal-vs-observed visualization with desktop SVG and mobile cards.
 // Uses ONLY real props from catalog, history, and education endpoint. Zero fallback numbers.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type {
   CatalogResponse,

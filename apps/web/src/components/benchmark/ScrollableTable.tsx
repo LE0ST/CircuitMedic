@@ -1,5 +1,5 @@
 // Horizontal table scroller with swipe hint, edge fades, and sticky first column.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 

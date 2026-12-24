@@ -1,6 +1,6 @@
 // Adaptive scatter layout for Benchmark trade-off plots.
 // Data coordinates stay exact; only label placement is adjusted.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { BenchmarkPolicy } from '../../types/api';
 import { POLICY_DISPLAY_ORDER, POLICY_META } from './benchmarkMeta';

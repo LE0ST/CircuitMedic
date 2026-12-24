@@ -1,6 +1,6 @@
 // Separate Benchmark API v1.0.0 client matching contracts/benchmark.openapi.json.
 // IMPORTANT: HttpBenchmarkApiClient NEVER falls back to fixture or placeholder numbers.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import {
   BenchmarkApiError,

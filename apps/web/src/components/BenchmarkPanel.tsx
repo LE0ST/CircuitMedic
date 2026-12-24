@@ -1,7 +1,7 @@
 // FASE 6C — Production Benchmark Explorer shell (Overview | Explore | Evidence).
 // Consumes GET /api/benchmark/v1/results exclusively via BenchmarkApiClient.
 // Zero prototype simulators, zero hardcoded figures, zero stale results on error/503.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {

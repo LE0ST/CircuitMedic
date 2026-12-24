@@ -1,4 +1,4 @@
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 // Collapsible plain-language explainer of how CircuitMedic reasons under uncertainty.
 // Display-only: zero physics, Bayes, entropy, or EIG computation lives here.
 

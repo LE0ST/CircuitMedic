@@ -1,6 +1,6 @@
 // Pure presentation metadata and formatting helpers for Benchmark Explorer.
 // ZERO hardcoded scientific results or computed statistical gates live here.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { BenchmarkPolicy, HypothesisId } from '../../types/api';
 import type {

@@ -1,6 +1,6 @@
 // Guided 8-stage presentation state machine and centralized anti-leak projection.
 // IMPORTANT: Zero physics, Bayes, entropy, or EIG computation lives here.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type {
   CatalogResponse,

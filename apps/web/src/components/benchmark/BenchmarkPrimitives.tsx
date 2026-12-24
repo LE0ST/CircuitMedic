@@ -1,5 +1,5 @@
 // Native SVG & accessible CSS primitives for Benchmark Explorer (zero chart libraries).
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BenchmarkPolicy } from '../../types/api';

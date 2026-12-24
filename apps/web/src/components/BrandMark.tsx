@@ -1,4 +1,4 @@
-// LicenseRef-MITNC-1.0 | Concept C — Diagnostic Pulse C brand mark
+// LicenseRef-MITNC-1.1 | Concept C — Diagnostic Pulse C brand mark
 
 export interface BrandMarkProps {
   size?: number;

@@ -1,6 +1,6 @@
 // FASE 6C — Progressive-disclosure Scientific Evidence view.
 // Zero raw JSON property names, exact strict > 0 and > -0.02 criteria, exact server flags.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { BenchmarkResultsResponse, BenchmarkScenarioId } from '../../types/benchmark';
 import {

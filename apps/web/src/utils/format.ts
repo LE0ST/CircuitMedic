@@ -1,5 +1,5 @@
 // Pure display-only formatting helpers. Never round or mutate stored API state.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type {
   CatalogResponse,

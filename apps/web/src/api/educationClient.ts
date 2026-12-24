@@ -1,6 +1,6 @@
 // Separate Education API client matching contracts/education.openapi.json v1.0.0.
 // IMPORTANT: HttpEducationApiClient NEVER falls back to fixture or illustrative values.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import {
   EducationApiError,

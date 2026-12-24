@@ -1,6 +1,6 @@
 // FASE 6C — Calm, ~10-second Overview view.
 // Strictly excludes CIs, Brier score, latencies, gates, hashes, and multi-scenario counts.
-// LicenseRef-MITNC-1.0
+// LicenseRef-MITNC-1.1
 
 import type { BenchmarkResultsResponse, BenchmarkScenario } from '../../types/benchmark';
 import {
