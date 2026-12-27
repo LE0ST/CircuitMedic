@@ -1,6 +1,6 @@
 # CircuitMedic release runbook
 
-Local preparation only. Repository publication and public deployment require separate approval from Leonardo Yactayo. The Blueprint has not been applied.
+The [competition app](https://circuitmedic-eqfz.onrender.com/) was deployed on 24 December 2026 from integration commit `bf6b02fef857c4b04333c061b9e1d2b7b7e27252`. The [release record](AGENT_LOG.md) reports one Render Free instance with automatic deployment and Blueprint sync off. The steps below document preparation and recovery. Any new publication or redeployment requires separate approval.
 
 ## Topology
 

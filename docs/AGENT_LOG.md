@@ -1,5 +1,7 @@
 # Engineering log
 ## Codex
+2026-12-27 PET — Phase 7E.1 local presentation draft. README.md, docs/assets/readme/ and docs/DEPLOYMENT.md document the existing competition build. Verified local light and dark desktop/mobile previews, relative targets, original command blocks and frozen export digest. No changes to application, contracts, scientific evidence or infrastructure. Publication, tag and remote metadata await owner approval.
+
 2026-12-24 PET - Phase 7C public release GO WITH OBSERVATIONS, subject to Leonardo's acceptance. Private LE0ST/CircuitMedic integration bf6b02fef857c4b04333c061b9e1d2b7b7e27252 deployed at https://circuitmedic-eqfz.onrender.com via dep-dcmnu94ipgvc739qf730. This later log-only commit is not the runtime. Blueprint auto-sync and auto-deploy off. One Free instance in Oregon, one worker. USD 0.00 observed after release, no card.
 - Locked build successful. Live in 77 s. Chromium Guided 8/8, Practice, 3D, schematic, SVG fallback, themes, Benchmark eight scenarios, five viewport widths, injected outage recovery passed. Full public results match the local verified projection. HTTPS health and readiness 200. Foreign session operations 404, racing writes 200/409. Cold readiness 22.405 s after natural idle. Edge recovered lost session using Start New Session and measured again. No HSTS observed. No physical phone or hour-long TTL test. Private QA in sibling CircuitMedic-QA-7C/RELEASE-7C.md. No change to main, experiments, judging access or Devpost.
 
